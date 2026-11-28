@@ -21,3 +21,4 @@ price_alert.json.tmp
 audit.db.corrupt-*
 autorent.json
 autorent.json.tmp
+state.json.*.tmp

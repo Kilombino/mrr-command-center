@@ -20,6 +20,7 @@ import json
 import os
 import socket
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -78,11 +79,18 @@ def load_state():
     return {"last_nonce": 0, "actions": []}
 
 
+_state_lock = threading.Lock()
+
+
 def save_state(state):
-    tmp = STATE_PATH + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(state, f, indent=1)
-    os.replace(tmp, STATE_PATH)
+    # 1.6.5: the dashboard saves from many threads at once (a dozen sparklines ask MRR in
+    # parallel); one shared "state.json.tmp" made a request fail now and then (its file had
+    # been renamed by another thread) and could interleave two writes.
+    with _state_lock:
+        tmp = f"{STATE_PATH}.{os.getpid()}.{threading.get_ident()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump(state, f, indent=1)
+        os.replace(tmp, STATE_PATH)
 
 
 def to_th(hashobj):
