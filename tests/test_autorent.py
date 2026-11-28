@@ -134,6 +134,8 @@ class Runner(unittest.TestCase):
         self.s = S(enabled=True)                                  # on, but simulating
         r = a.check()
         self.assertEqual((r["mode"], len(r["plan"]), self.rented), ("sim", 1, []))
+        self.assertNotIn("skipped", r)            # "skipped" means "did not look" (a string) for the dashboard
+        self.assertIsInstance(r["discarded"], list)
         self.assertEqual(a.check(force_simulate=True)["mode"], "sim")
         self.s = S(enabled=True, simulate=False)
         self.assertEqual(a.check(force_simulate=True)["mode"], "sim")       # the button never rents

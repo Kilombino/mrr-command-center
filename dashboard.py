@@ -1391,8 +1391,8 @@ def edit_autorent(updates):
             raise RuntimeError("hace falta confirmar antes de alquilar de verdad")
     write_config_key("autorent", ar)
     if merged["enabled"] != before["enabled"] or merged["simulate"] != before["simulate"]:
-        print(f"[autorent] now {'on' if merged['enabled'] else 'off'}"
-              f"{' (simulate)' if merged['simulate'] else ' (REAL)'}", file=sys.stderr, flush=True)
+        mode = "off" if not merged["enabled"] else "on, simulating" if merged["simulate"] else "on, RENTING FOR REAL"
+        print(f"[autorent] now {mode}", file=sys.stderr, flush=True)
     return merged
 
 

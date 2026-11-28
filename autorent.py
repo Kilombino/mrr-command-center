@@ -351,7 +351,7 @@ class AutoRent:
                    "plan": [{k: (round(v, 2) if isinstance(v, float) else v) for k, v in i.items()
                              if k in ("id", "name", "region", "th", "rpi", "price", "hour_fee", "hours", "cost",
                                       "perf30", "perf24", "last24")} for i in ev["plan"]],
-                   "skipped": ev["skipped"][:25], "rented": []}
+                   "discarded": ev["skipped"][:25], "rented": []}
         unit = c.get("unit") or "sats"
         for i in ev["plan"]:
             base = {"at": int(now), "mode": mode, "rig": i["id"], "name": i["name"][:80], "th": round(i["th"], 3),
