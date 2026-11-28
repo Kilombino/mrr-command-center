@@ -241,7 +241,7 @@ button.copied{background:rgba(60,245,154,.18)!important;border-color:var(--ok)!i
 /* 1.6.5: hide data for screenshots */
 .hidebtn{font:600 12px var(--ui);letter-spacing:.8px;text-transform:uppercase;padding:5px 11px}
 .hidebtn.on{border-color:var(--warn);color:var(--warn);box-shadow:0 0 10px rgba(255,210,63,.35)}
-body.hide input:not([type=checkbox]):not([type=radio]):not([type=number]):not(.nomask),body.hide textarea,body.hide select{filter:blur(6px)}
+body.hide input:not([type=checkbox]):not([type=radio]):not([type=number]):not(.nomask),body.hide textarea,body.hide select[id*="gw"],body.hide select[id*="profile"],body.hide select.mask-me{filter:blur(6px)}
 body.hide .hidemark{display:inline-block!important}
 .hidemark{display:none;font:600 11px var(--ui);color:var(--warn);letter-spacing:1px;text-transform:uppercase}
 /* 1.6.5: automatic rentals */
@@ -255,6 +255,8 @@ body.hide .hidemark{display:inline-block!important}
 .armode{display:inline-flex;gap:14px;font-size:13px}.armode label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}.armode input{width:auto;margin:0}
 .ar-real{color:var(--bad);font-weight:700}.ar-simtag{color:var(--warn);font-weight:700}
 #ar-res table,#ar-log table{font-size:12.5px}
+#ar-res td.rig small,#ar-log td.rig small{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+#dlg.big .mono{word-break:break-all}
 .section-num{font:500 10px var(--mono);color:var(--dim);letter-spacing:2px}
 .corner{position:absolute;width:12px;height:12px;border-color:var(--cyan);border-style:solid;opacity:.6;pointer-events:none}
 .corner.tr{top:4px;right:4px;border-width:1px 1px 0 0}.corner.bl{bottom:4px;left:4px;border-width:0 0 1px 1px}
@@ -952,7 +954,7 @@ async function loadMarket(){
         ${bl?`<p class="bigwarn">👎 Está en tu lista negra: ${esc(blackWhy(bl))}.</p>`:''}
         <dl class="bigsum"><dt>Rig</dt><dd>${esc(id)} · ${esc(b.dataset.name)}</dd><dt>Potencia</dt><dd>${fmtTh(th)}</dd>
         <dt>Horas</dt><dd>${hours} h <small>(${(hours*th).toFixed(0)} TH·h)</small></dd>
-        <dt>Total</dt><dd class="tot">${fmtBtc(cost)} ${esc(L().coin)}</dd></dl>
+        <dt>Total</dt><dd class="tot">${fmtBtc(cost)} ${esc(L().coin)} <small>= ${units(cost)} ${esc(L().unit)}${altOf(cost)?' ≈ '+esc(altOf(cost)):''}</small></dd></dl>
         <p class="fine">Fee de MRR incluida, sale del saldo confirmado de MRR. Mina a tu gateway (perfil ${esc(state?.profile_id)}) como <span class="mono">${addr?esc(addr):'address del perfil'}.mrr&lt;número de alquiler&gt;</span>.</p>
         <p class="fine">MRR cobra al momento: un alquiler de MRR no se puede cancelar después. Solo se alquila si pulsas «Sí, alquilar».</p>`,
         {big:true, yes:'Sí, alquilar', no:'No, cancelar'})) return;
@@ -1060,7 +1062,7 @@ $('#pa-regen').onclick=async()=>{ if(!await confirmDlg('<b>Regenerar la clave de
 // masked in every text the panel shows (also what it renders later), inputs are blurred. Per browser.
 const HIDE_KEY='mrrcc.hide', HIDE_ORIG=new WeakMap();
 const HIDE_KEEP=new Set(['miningrigrentals.com','www.miningrigrentals.com','b.pyblock.xyz','pyblock.xyz','github.com','cdnjs.cloudflare.com']);
-const HIDE_NOT_TLD=new Set(['json','db','html','js','py','txt','md','png','jpg','jpeg','svg','css','mjs','wal','shm','service','conf','pem','tmp','lock','php','s9pk','yml','yaml','sh']);
+const HIDE_NOT_TLD=new Set(['json','db','html','js','py','txt','md','png','jpg','jpeg','svg','css','mjs','wal','shm','service','conf','pem','tmp','lock','php','s9pk','yml','yaml','sh','mrr','pyb','p2h']);
 const HIDE_RX=[
   [/\b(?:bc1|tb1|bcrt1)[02-9ac-hj-np-z]{6,87}\b/gi, 'bc1••••'],
   [/\b(?:bc1|tb1)[a-z0-9]{0,10}(?:…|\.\.\.)[a-z0-9]{2,12}\b/gi, 'bc1••••'],
@@ -1116,7 +1118,7 @@ function arFill(v){
   AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e&&!e.dataset.dirty) e.value=(k==='max_concurrent'||k==='interval_min')?s[k]:(s[k]?s[k]:''); });
   $('#ar-allow_new').checked=!!s.allow_new;
   const regs=[...new Set([...(v.regions_seen||[]), ...(s.regions||[])])].sort();
-  const box=$('#ar-regions'); if(!box.dataset.dirty) box.innerHTML=regs.length?regs.map(r=>`<label><input type="checkbox" value="${esc(r)}" ${(s.regions||[]).includes(r)?'checked':''}> ${flag(r)} ${esc(r)}</label>`).join(''):'<span class="muted">(abre el mercado para ver las regiones)</span>';
+  const box=$('#ar-regions'); if(!box.dataset.dirty) box.innerHTML=regs.length?regs.map(r=>`<label><input type="checkbox" value="${esc(r)}" ${(s.regions||[]).includes(r)?'checked':''}> ${flag(r)}</label>`).join(''):'<span class="muted">(abre el mercado para ver las regiones)</span>';
   box.onchange=()=>box.dataset.dirty='1';
   $('#ar-info').textContent=(!on?'apagado':real?'DE VERDAD':'simulando')+' · hoy '+arN(v.spent_24h)+' de '+arN(s.daily_budget)+' '+u+' · '+v.running+' en marcha'+(v.ready?' · ⚠ '+v.ready:'');
   $('#ar-sum').textContent=v.ready?('Para alquilar de verdad: '+v.ready):'Límites listos.';
@@ -1125,7 +1127,7 @@ function arFill(v){
 function arRes(l, u){
   const el=$('#ar-res'); if(!l){ el.innerHTML='<div class="muted" style="font-size:12.5px">Aún no ha mirado el mercado. Pulsa «Simular ahora».</div>'; return; }
   const when=new Date(l.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-  const why={}; (l.skipped||[]).forEach(x=>why[x.why]=(why[x.why]||0)+1);
+  const why={}; (l.discarded||[]).forEach(x=>why[x.why]=(why[x.why]||0)+1);
   const head=`<div style="font-size:13px;margin-bottom:6px"><b>${l.mode==='real'?'Última pasada':'Simulación'} (${when})</b>: ${l.plan.length?(l.mode==='real'?'alquilaría/alquiló ':'alquilaría ')+l.plan.length+' rig(s)':'nada dentro de tus rangos'} · ${l.candidates} dentro de los filtros · huecos ${l.slots}${l.left!=null?' · quedan '+arN(l.left)+' '+esc(u)+' de presupuesto':''}${l.error?' · <span class="bad">'+esc(l.error)+'</span>':''}</div>`
     + (Object.keys(why).length?`<div class="muted" style="font-size:12px;margin-bottom:6px">Descartados: ${Object.entries(why).map(([k,n])=>esc(k)+' '+n).join(' · ')}</div>`:'');
   el.innerHTML=head+(l.plan.length?`<div class="scroll"><table><thead><tr><th>Rig</th><th>Región</th><th>Hashrate</th><th>RPI</th><th>${esc(u)}/TH/día</th><th>${esc(u)}/h (fee)</th><th>Horas</th><th>Coste</th><th>Perf 30 min</th><th>Perf 24 h</th></tr></thead><tbody>${
