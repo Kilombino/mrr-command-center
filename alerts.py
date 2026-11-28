@@ -42,6 +42,7 @@ DEFAULTS = {
     "online_only": True,
     "favorites_only": False,
     "interval_min": 5,
+    "telegram": False,          # 1.6.5: also through the Telegram bot of config.json ("telegram")
 }
 MAX_LISTED = 10                 # rigs listed in one message; the rest are counted
 DM_RELAYS_TTL = 6 * 3600        # how long the recipient's kind 10050 relay list is kept
@@ -57,6 +58,8 @@ def settings(raw_cfg):
         s["recipient_hex"] = nostr.parse_pubkey(s["recipient"]) if s["recipient"] else ""
     except ValueError:
         s["recipient_hex"] = ""
+    tg = (raw_cfg or {}).get("telegram") or {}
+    s["telegram_ok"] = bool(tg.get("token") and tg.get("chat_id"))
     return s
 
 
@@ -80,7 +83,7 @@ def clean(updates):
     for k, v in (updates or {}).items():
         if k not in DEFAULTS:
             continue
-        if k in ("enabled", "with_fee", "online_only", "favorites_only"):
+        if k in ("enabled", "with_fee", "online_only", "favorites_only", "telegram"):
             out[k] = _bool(v)
         elif k == "recipient":
             v = str(v or "").strip()
@@ -114,11 +117,14 @@ def clean(updates):
 
 def check_ready(s):
     """Why alerts can't run with these settings ("" = they can)."""
-    if not s.get("recipient_hex"):
+    tg = bool(s.get("telegram") and s.get("telegram_ok"))
+    if not s.get("recipient_hex") and not tg:
+        if s.get("telegram"):
+            return "falta tu npub o configurar el bot de Telegram"
         return "falta tu npub"
     if not s.get("threshold") or s["threshold"] <= 0:
         return "falta el umbral"
-    if not s.get("relays"):
+    if s.get("recipient_hex") and not s.get("relays"):
         return "faltan relays"
     return ""
 
@@ -263,8 +269,10 @@ class PriceAlert:
     blacklisted ids); `ctx()` gives {"currency", "fee_rate", "unit", "units"}."""
 
     def __init__(self, get_settings, get_market, get_lists, ctx, path=STATE_PATH, log=None,
-                 send=None, lookup=None):
+                 send=None, lookup=None, telegram=None):
         self.get_settings, self.get_market, self.get_lists, self.ctx = get_settings, get_market, get_lists, ctx
+        # telegram(text) -> (ok, error): the bot of config.json (1.6.5)
+        self._telegram = telegram or (lambda text: (False, "sin bot de Telegram"))
         self.path = path
         self.log = log or (lambda m: print(f"[alerts] {m}", flush=True))
         self._publish = send or (lambda urls, ev: publish(urls, ev, log=self.log))
@@ -317,6 +325,7 @@ class PriceAlert:
             alerted = dict(self.state["alerted"])
             last = self.state["last"]
         return {"settings": {k: s[k] for k in DEFAULTS}, "recipient_ok": bool(s["recipient_hex"]),
+                "telegram_ok": bool(s.get("telegram_ok")),
                 "ready": check_ready(s), "panel_npub": self.npub(), "below": len(alerted),
                 "alerted": [{"id": k, **v} for k, v in sorted(alerted.items(), key=lambda kv: kv[1]["at"])][-20:],
                 "last": last}
@@ -342,16 +351,28 @@ class PriceAlert:
         return urls
 
     def send(self, text, s=None):
-        """Wrap and publish one message. Returns {"ok": n relays that took it, "relays": [...]}."""
+        """Send one message: a Nostr DM to the npub (if set) and/or the Telegram bot (if ticked).
+        Returns {"ok": n relays that took it (+1 for Telegram), "relays": [...], "telegram": ...}."""
         s = s or self.get_settings()
-        if not s["recipient_hex"]:
-            raise ValueError("falta tu npub")
-        wrap = nostr.wrap_dm(self.key(create=True), s["recipient_hex"], text)
-        res = self._publish(self._targets(s), wrap)
-        out = {"ok": sum(1 for _, ok, _ in res if ok), "id": wrap["id"],
-               "relays": [{"url": u, "ok": bool(ok), "msg": str(m)[:120]} for u, ok, m in res]}
-        self.log(f"sent {wrap['id'][:12]}: {out['ok']}/{len(res)} relays "
-                 + ", ".join(f"{r['url']}={'ok' if r['ok'] else r['msg']}" for r in out["relays"]))
+        tg = bool(s.get("telegram") and s.get("telegram_ok"))
+        if not s["recipient_hex"] and not tg:
+            raise ValueError("falta tu npub (o el bot de Telegram)")
+        out = {"ok": 0, "relays": []}
+        if s["recipient_hex"]:
+            wrap = nostr.wrap_dm(self.key(create=True), s["recipient_hex"], text)
+            res = self._publish(self._targets(s), wrap)
+            out = {"ok": sum(1 for _, ok, _ in res if ok), "id": wrap["id"],
+                   "relays": [{"url": u, "ok": bool(ok), "msg": str(m)[:120]} for u, ok, m in res]}
+            self.log(f"sent {wrap['id'][:12]}: {out['ok']}/{len(res)} relays "
+                     + ", ".join(f"{r['url']}={'ok' if r['ok'] else r['msg']}" for r in out["relays"]))
+        if tg:
+            try:
+                ok, err = self._telegram(text)
+            except Exception as e:      # noqa: BLE001
+                ok, err = False, str(e)[:120]
+            out["telegram"] = {"ok": bool(ok), "msg": "ok" if ok else str(err or "")[:120]}
+            out["ok"] += 1 if ok else 0
+            self.log(f"telegram: {'ok' if ok else err}")
         return out
 
     def test(self):

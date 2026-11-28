@@ -240,6 +240,75 @@ class PriceAlertRuns(unittest.TestCase):
         self.assertEqual(self.relays.urls[0], ["wss://r1.example", "wss://r2.example"])
 
 
+class TelegramChannel(unittest.TestCase):
+    """1.6.5: the cheap-hashrate alerts also (or only) through the Telegram bot."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.sent = []
+        self.cfg = {"price_alert": {"enabled": True, "threshold": 2500, "telegram": True},
+                    "telegram": {"token": "123456:" + "A" * 35, "chat_id": "42"}}
+        self.market = [rig(1, 2000), rig(2, 3000)]
+        self.relays = FakeRelays()
+
+    def make(self):
+        return alerts.PriceAlert(lambda: alerts.settings(self.cfg), lambda: (self.market, None),
+                                 lambda: ([], []), lambda: CTX, path=os.path.join(self.d, "pa.json"), log=lambda m: None,
+                                 send=self.relays, lookup=lambda pk, urls: [],
+                                 telegram=lambda text: (self.sent.append(text) or True, None))
+
+    def test_telegram_only(self):
+        self.assertEqual(alerts.check_ready(alerts.settings(self.cfg)), "")
+        r = self.make().check(now=1000)
+        self.assertEqual((r["new"], r["ok"]), (1, 1))
+        self.assertEqual(self.relays.events, [])                 # no npub: nothing on Nostr
+        self.assertIn("rig 1", self.sent[0])
+        self.assertIn("2.500", self.sent[0])
+
+    def test_both_channels(self):
+        self.cfg["price_alert"].update(recipient=NPUB, relays=["wss://r1.example"])
+        r = self.make().check(now=1000)
+        self.assertEqual(r["ok"], 2)                              # 1 relay + Telegram
+        self.assertEqual(len(self.relays.events), 1)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_not_ready_without_bot(self):
+        self.cfg["telegram"] = {"token": "", "chat_id": ""}
+        self.assertEqual(alerts.check_ready(alerts.settings(self.cfg)), "falta tu npub o configurar el bot de Telegram")
+        self.cfg["price_alert"]["telegram"] = False
+        self.assertEqual(alerts.check_ready(alerts.settings(self.cfg)), "falta tu npub")
+
+    def test_failed_telegram_is_retried(self):
+        pa = self.make()
+        pa._telegram = lambda text: (False, "HTTP 401")
+        r = pa.check(now=1000)
+        self.assertEqual(r["ok"], 0)
+        pa._telegram = lambda text: (self.sent.append(text) or True, None)
+        self.assertEqual(pa.check(now=1300)["new"], 1)
+
+    def test_set_telegram_validates_and_hides_token(self):
+        import dashboard
+        path = os.path.join(self.d, "config.json")
+        with open(path, "w") as f:
+            json.dump({"api_key": ""}, f)
+        with mock.patch.object(mrr_bot, "CONFIG_PATH", path):
+            with self.assertRaises(RuntimeError):
+                dashboard.set_telegram("nope", "42")
+            with self.assertRaises(RuntimeError):
+                dashboard.set_telegram("123456:" + "B" * 35, "not a chat")
+            dashboard.set_telegram("123456:" + "B" * 35, "-1001")
+            dashboard.set_telegram("", "77")                       # empty token keeps the saved one
+            with open(path) as f:
+                tg = json.load(f)["telegram"]
+            self.assertEqual(tg, {"token": "123456:" + "B" * 35, "chat_id": "77"})
+            v = dashboard.telegram_view({"telegram": tg})
+            self.assertEqual(v, {"configured": True, "chat_id": "77"})
+            self.assertNotIn("BBBB", json.dumps(v))
+            dashboard.set_telegram("", "")
+            with open(path) as f:
+                self.assertEqual(json.load(f)["telegram"], {"token": "", "chat_id": ""})
+
+
 class Dashboard(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()

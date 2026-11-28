@@ -1,5 +1,49 @@
 # Changelog
 
+## 1.6.5 (28 Nov 2026)
+
+- **Fixed: `audit.db` getting damaged while running** ("file is not a database" every few
+  seconds an hour or so after starting, the web unusable until a restart). Cause: when a price
+  alert was sent, the panel closed its Nostr relay connections (`wss://`) from the alert thread
+  while each relay's own thread was still waiting to read. Closing freed the connection's file
+  descriptor while OpenSSL, inside that read, still used it; the next file to open, very often
+  `audit.db`, got the same number, and OpenSSL read the database as encrypted traffic, failed
+  and wrote a TLS alert into it (bytes 5–28 of the header). Relay connections are now only
+  shut down from other threads and closed by their own thread. On top of that:
+  - a database found damaged while running is moved aside (`audit.db.corrupt-<date>`, with its
+    -wal/-shm, the last 3 kept) and recreated once, without waiting for a restart;
+  - one dashboard process per data folder (`.dashboard.lock`): a second one waits for the
+    first to stop instead of sharing the database;
+  - the same failure is logged once (then once every 10 min with a count), not every few
+    seconds; no tracebacks when a browser hangs up mid-answer (BrokenPipe).
+- **Cheap hashrate alerts also by Telegram.** The alerts card ("Avisos de hashrate barato")
+  has the target price in your unit/TH/day, its on/off switch, and now "avisar también por el
+  bot de Telegram" plus the bot's token and chat id (stored in config.json, never shown back).
+  Nostr DM, Telegram, or both.
+- **Automatic rentals (new, OFF by default).** A section under the alerts rents on MRR the rigs
+  that fall inside all your ranges: region, hashrate, last 24 h (worst stretch), RPI, perf 24 h,
+  perf 30 min, price/TH/day, price/hour with fee, hours; cheapest first, then best RPI. It
+  starts in **simulate** mode (shows what it would rent). Renting for real needs the switch on,
+  simulate off, a big confirmation and the limits: daily budget (rolling 24 h), maximum per
+  rental (hours are cut to fit), price ceiling, hours, how many at once. Never in read-only,
+  never a blacklisted rig or one you already rent; the rent is the manual one (same worker
+  `address.mrr<id>`, same address), which re-reads the price just before renting. Every
+  automatic rental is notified (Telegram / Nostr) and logged (`autorent.json`); an error after
+  a rent was sent switches it off and tells you.
+- **"Ocultar datos" button** in the header for screenshots: payout addresses, gateways
+  (host:port), IPs, onion names, workers `mrr…/pyb…/p2h…` and rental numbers are masked in every
+  view, including the rent confirmation (gateway, backup, payout); inputs are blurred.
+  Remembered per browser.
+- **Rent confirmations are big and centred** (MRR and PyBLØCK): large type, rig/package,
+  TH/s, hours and total in big letters, "No, cancelar" focused by default.
+- **Cancel an unpaid PyBLØCK order.** The invoice window and the order row have "Cancelar
+  pedido": the panel stops waiting for it and drops it when the invoice expires (PyBLØCK's API
+  has no cancel endpoint; its invoice expires by itself in minutes). It is still followed until
+  then, so a payment made anyway is not missed. MRR rentals are charged at once and can't be
+  undone, which the confirmation now says.
+- **Invoice "copy" works visibly**: the button turns into "✓ Factura copiada", and toasts now
+  show above dialogs (they used to fall behind the blurred backdrop).
+
 ## 1.6.4 (26 Nov 2026)
 
 - **Backup gateway for PyBLØCK orders.** PyBLØCK now takes an optional fallback gateway per

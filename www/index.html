@@ -219,6 +219,41 @@ dialog{background:var(--panel2);color:var(--text);border:1px solid var(--line2);
   clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
 dialog::backdrop{background:rgba(3,5,10,.75);backdrop-filter:blur(3px)}
 dialog b{font-family:var(--display);font-size:14px;letter-spacing:.5px}
+/* 1.6.5: the rent confirmation, big and centred, readable without glasses */
+#dlg.big{position:fixed;inset:0;margin:auto;width:min(780px,94vw);max-width:none;max-height:92vh;overflow:auto;padding:28px 32px;
+  font-size:18px;line-height:1.45;color:#fff;background:#0d1424;border:2px solid var(--accent);box-shadow:0 0 70px rgba(247,147,26,.35)}
+#dlg.big::backdrop{background:rgba(3,5,10,.88);backdrop-filter:blur(4px)}
+#dlg.big .bighead{font:700 27px/1.2 var(--display);letter-spacing:.5px;color:#fff;margin-bottom:6px}
+#dlg.big .bigsum{display:grid;grid-template-columns:max-content 1fr;gap:10px 22px;margin:18px 0;padding:16px 18px;background:rgba(255,255,255,.04);border:1px solid var(--line2)}
+#dlg.big .bigsum dt{font:600 15px var(--ui);text-transform:uppercase;letter-spacing:1.2px;color:#c9d3ea;align-self:center}
+#dlg.big .bigsum dd{margin:0;font:700 25px/1.2 var(--display);color:#fff;word-break:break-word}
+#dlg.big .bigsum dd small{font:500 15px var(--ui);color:#c9d3ea}
+#dlg.big .bigsum .tot{font-size:36px;color:var(--accent2);text-shadow:0 0 18px rgba(247,147,26,.45)}
+#dlg.big .bigwarn{font-size:19px;color:#ff8da1;font-weight:700}
+#dlg.big .fine{font-size:15px;color:#c3cde2;margin:8px 0}
+#dlg.big .row button{font-size:19px;padding:13px 28px}
+#dlg.big #dlg-yes{background:var(--accent);color:#120a00;border-color:var(--accent);font-weight:700}
+@media(max-width:560px){#dlg.big{padding:20px 16px;font-size:16px}#dlg.big .bigsum{grid-template-columns:1fr;gap:2px 0}#dlg.big .bigsum dd{margin-bottom:8px}#dlg.big .bigsum .tot{font-size:30px}}
+.toast[popover]{position:fixed;inset:auto 18px 18px auto;margin:0;color:var(--text)}
+button.copied{background:rgba(60,245,154,.18)!important;border-color:var(--ok)!important;color:var(--ok)!important}
+.pybpay .paycancel{margin-top:14px;padding-top:10px;border-top:1px dashed var(--line2)}
+/* 1.6.5: hide data for screenshots */
+.hidebtn{font:600 12px var(--ui);letter-spacing:.8px;text-transform:uppercase;padding:5px 11px}
+.hidebtn.on{border-color:var(--warn);color:var(--warn);box-shadow:0 0 10px rgba(255,210,63,.35)}
+body.hide input:not([type=checkbox]):not([type=radio]):not([type=number]):not(.nomask),body.hide textarea,body.hide select{filter:blur(6px)}
+body.hide .hidemark{display:inline-block!important}
+.hidemark{display:none;font:600 11px var(--ui);color:var(--warn);letter-spacing:1px;text-transform:uppercase}
+/* 1.6.5: automatic rentals */
+.ar-sub{font:600 11px var(--ui);letter-spacing:1.5px;text-transform:uppercase;color:var(--cyan2);margin:12px 0 2px}
+.pa-grid label.imp span,.pa-grid label.imp{color:var(--accent2)}
+.pa-grid label.imp input,.pa-grid label.pa-target input{border-color:var(--accent);box-shadow:0 0 8px rgba(247,147,26,.25)}
+.pa-grid label.wide{grid-column:1/-1}
+.chips{display:flex;flex-wrap:wrap;gap:6px 12px;text-transform:none;letter-spacing:0;font:500 13px var(--ui);color:var(--text)}
+.chips label{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:5px;text-transform:none!important;font:500 13px var(--ui)!important;color:var(--text)!important}
+.chips input{width:auto;margin:0}
+.armode{display:inline-flex;gap:14px;font-size:13px}.armode label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}.armode input{width:auto;margin:0}
+.ar-real{color:var(--bad);font-weight:700}.ar-simtag{color:var(--warn);font-weight:700}
+#ar-res table,#ar-log table{font-size:12.5px}
 .section-num{font:500 10px var(--mono);color:var(--dim);letter-spacing:2px}
 .corner{position:absolute;width:12px;height:12px;border-color:var(--cyan);border-style:solid;opacity:.6;pointer-events:none}
 .corner.tr{top:4px;right:4px;border-width:1px 1px 0 0}.corner.bl{bottom:4px;left:4px;border-width:0 0 1px 1px}
@@ -301,6 +336,7 @@ body.nobot #hashcard{grid-column:span 12}
     <span class="pill" id="p-bal">saldo MRR: …</span>
     <span class="pill bot-ui" id="p-timer">bot: …</span>
     <span class="pill" id="p-upd">actualizado: …</span>
+    <button class="small hidebtn" id="btn-hide" title="Tapa direcciones de cobro, gateways (host:puerto), IPs, workers y números de alquiler en todo el panel, para hacer capturas. Se recuerda en este navegador.">🙈 ocultar datos</button>
   </div>
 </header>
 
@@ -505,15 +541,16 @@ body.nobot #hashcard{grid-column:span 12}
   </section>
 
   <section class="card span12 coll ro-hide" data-k="alerts" id="pa-card" style="display:none"><i class="corner tr"></i><i class="corner bl"></i>
-    <h2 class="ctog">Avisos de precio (Nostr) <span class="right muted" id="pa-info" style="font:500 12px var(--mono);letter-spacing:0;text-transform:none"></span></h2>
+    <h2 class="ctog">Avisos de hashrate barato <span class="muted" style="font:500 12px var(--ui);letter-spacing:0;text-transform:none">Nostr · Telegram</span> <span class="right muted" id="pa-info" style="font:500 12px var(--mono);letter-spacing:0;text-transform:none"></span></h2>
     <div class="cbody">
     <div class="atbar">
       <label class="switch" id="pa-sw"><i></i><span id="pa-label">avisos: apagados</span></label>
-      <span class="muted" style="font-size:12px">Te llega un mensaje privado de Nostr (NIP-17) cuando un rig del mercado de MRR baja de tu umbral. Uno por rig mientras siga por debajo; vuelve a avisar si sube y cruza otra vez.</span>
+      <span class="muted" style="font-size:12px">Te avisa cuando sale en el mercado de MRR un rig por debajo de tu precio objetivo: por mensaje privado de Nostr (NIP-17), por el bot de Telegram o por los dos. Uno por rig mientras siga por debajo; vuelve a avisar si sube y cruza otra vez.</span>
     </div>
     <div class="pa-grid">
-      <label>Tu npub (quien recibe los avisos)<input id="pa-to" autocomplete="off" spellcheck="false" placeholder="npub1…"></label>
-      <label><span>Umbral (<span class="pa-unit">sats</span>/TH/día)</span><input id="pa-thr" type="number" min="0" step="any" placeholder="p. ej. 2500"></label>
+      <label class="pa-target"><span>Precio objetivo (<span class="pa-unit">sats</span>/TH/día)</span><input id="pa-thr" type="number" min="0" step="any" placeholder="p. ej. 2500"></label>
+      <label>Tu npub (quien recibe los avisos; vacío = solo Telegram)<input id="pa-to" autocomplete="off" spellcheck="false" placeholder="npub1…"></label>
+      <label class="chk"><input type="checkbox" id="pa-tg"> avisar también por el bot de Telegram <span class="muted" id="pa-tg-st"></span></label>
       <label class="chk"><input type="checkbox" id="pa-fee"> comparar con la comisión de MRR incluida</label>
       <label>TH/s mínimos (opcional)<input id="pa-minth" type="number" min="0" step="any" placeholder="0 = cualquiera"></label>
       <label>Horas mínimas que se puede alquilar (opcional)<input id="pa-minh" type="number" min="0" step="any" placeholder="0 = cualquiera"></label>
@@ -529,7 +566,55 @@ body.nobot #hashcard{grid-column:span 12}
       <span class="muted" style="font-size:12px">Remite: la clave Nostr propia del panel <span class="pa-npub" id="pa-from">(se crea al activar)</span>
         <button class="small" id="pa-regen" title="Crea una clave nueva para el panel; los avisos llegarán desde otro npub">Regenerar</button></span>
     </div>
+    <div class="row pa-tgform" style="gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px">
+      <span class="muted" style="font-size:12px">Bot de Telegram:</span>
+      <input id="pa-tg-token" class="mask-me" type="password" autocomplete="new-password" spellcheck="false" placeholder="token del bot (de @BotFather)" style="flex:1;min-width:220px">
+      <input id="pa-tg-chat" class="mask-me" autocomplete="off" spellcheck="false" placeholder="chat id (tu número o -100…)" style="flex:0 1 190px">
+      <button class="small" id="pa-tg-save">Guardar bot</button>
+      <span class="muted" style="font-size:11.5px;flex-basis:100%">El mismo bot recibe los demás avisos del panel (alquileres, PyBLØCK, alquiler automático). El token no se vuelve a mostrar; vacío al guardar = deja el que hay.</span>
+    </div>
     <div class="pa-res muted" id="pa-res" style="font-size:12.5px;margin-top:8px"></div>
+    </div>
+  </section>
+
+  <section class="card span12 coll ro-hide" data-k="autorent" id="ar-card" style="display:none"><i class="corner tr"></i><i class="corner bl"></i>
+    <h2 class="ctog">Alquiler automático <span class="tag mrrb">MRR</span> <span class="right muted" id="ar-info" style="font:500 12px var(--mono);letter-spacing:0;text-transform:none"></span></h2>
+    <div class="cbody">
+    <div class="atbar">
+      <label class="switch" id="ar-sw"><i></i><span id="ar-label">alquiler automático: apagado</span></label>
+      <span class="armode"><label><input type="radio" name="ar-mode" id="ar-sim" value="sim"> simular (no gasta nada)</label><label><input type="radio" name="ar-mode" id="ar-real" value="real"> <span class="ar-real">alquilar de verdad</span></label></span>
+      <span class="muted" style="font-size:12px">Alquila en MRR solo los rigs que caen dentro de <b>todos</b> tus rangos: el más barato primero y, a igual precio, el de mejor RPI. Gasta tu saldo de MRR: empieza simulando. Cada alquiler te llega por Telegram/Nostr (los del bloque de avisos) y queda en el registro de abajo.</span>
+    </div>
+    <div class="ar-sub">Filtros (vacío o 0 = sin límite)</div>
+    <div class="pa-grid">
+      <label class="imp"><span>Precio máx. (<span class="ar-unit">sats</span>/TH/día)</span><input id="ar-price_max" type="number" min="0" step="any" placeholder="obligatorio"></label>
+      <label class="imp">RPI mínimo<input id="ar-rpi_min" type="number" min="0" step="any" placeholder="p. ej. 90"></label>
+      <label><span>Precio mín. (<span class="ar-unit">sats</span>/TH/día)</span><input id="ar-price_min" type="number" min="0" step="any"></label>
+      <label><span><span class="ar-unit">sats</span>/h máx. (con fee)</span><input id="ar-hour_max" type="number" min="0" step="any"></label>
+      <label>Hashrate mín. (TH/s)<input id="ar-th_min" type="number" min="0" step="any"></label>
+      <label>Hashrate máx. (TH/s)<input id="ar-th_max" type="number" min="0" step="any"></label>
+      <label title="El peor tramo de la gráfica de 24 h de MRR, frente a lo anunciado">Últimas 24 h: nunca por debajo de (%)<input id="ar-last24_min_pct" type="number" min="0" max="200" step="any"></label>
+      <label>Perf 24 h mín. (%)<input id="ar-perf24_min_pct" type="number" min="0" max="200" step="any"></label>
+      <label>Perf 30 min mín. (%)<input id="ar-perf30_min_pct" type="number" min="0" max="200" step="any"></label>
+      <label>Horas mín.<input id="ar-hours_min" type="number" min="0" step="any"></label>
+      <label class="imp">Horas máx. (cuánto alquilar)<input id="ar-hours_max" type="number" min="0" step="any" placeholder="obligatorio"></label>
+      <label class="chk"><input type="checkbox" id="ar-allow_new"> también rigs nuevos (sin RPI)</label>
+      <label class="wide">Regiones (ninguna marcada = todas)<div class="chips" id="ar-regions"></div></label>
+    </div>
+    <div class="ar-sub">Límites (obligatorios para alquilar de verdad)</div>
+    <div class="pa-grid">
+      <label class="imp"><span>Presupuesto diario (<span class="ar-unit">sats</span>, últimas 24 h)</span><input id="ar-daily_budget" type="number" min="0" step="any" placeholder="obligatorio"></label>
+      <label class="imp"><span>Máximo por alquiler (<span class="ar-unit">sats</span>, con fee)</span><input id="ar-max_per_rental" type="number" min="0" step="any" placeholder="obligatorio"></label>
+      <label>Alquileres automáticos a la vez<input id="ar-max_concurrent" type="number" min="1" max="50" step="1"></label>
+      <label>Mirar cada (minutos)<input id="ar-interval_min" type="number" min="1" max="1440" step="1"></label>
+    </div>
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+      <button class="small" id="ar-save">Guardar</button>
+      <button class="small" id="ar-simnow" title="Mira el mercado ahora y enseña qué alquilaría con estos filtros (guarda primero). Nunca alquila.">Simular ahora</button>
+      <span class="muted" style="font-size:12px" id="ar-sum"></span>
+    </div>
+    <div id="ar-res" style="margin-top:10px"></div>
+    <div id="ar-log" style="margin-top:10px"></div>
     </div>
   </section>
 
@@ -544,7 +629,7 @@ body.nobot #hashcard{grid-column:span 12}
   </section>
 </main>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" popover="manual"></div>
 <dialog id="pyb-dlg"><div class="pybpay" id="pyb-pay"></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button id="pyb-dlg-close">Cerrar</button></div></dialog>
 <dialog id="tk-dlg"><div id="tk-head"></div><textarea id="tk-text" readonly></textarea>
   <div class="row" style="justify-content:flex-end;margin-top:12px;flex-wrap:wrap"><a class="small" id="tk-center" href="https://www.miningrigrentals.com/tickets" target="_blank" rel="noopener noreferrer">centro de tickets ↗</a><button id="tk-close">Cerrar</button><button class="primary" id="tk-go">Copiar y abrir el alquiler en MRR</button></div></dialog>
@@ -570,9 +655,16 @@ function flag(region){ const r=String(region||'').toLowerCase(), [a,b]=r.split('
 
 setInterval(()=>{ $('#clock').textContent = new Date().toLocaleTimeString([], {hour12:false}); }, 1000);
 
-function toast(msg, bad){ const t=$('#toast'); t.textContent=msg; t.className='toast'+(bad?' bad':''); t.style.display='block'; clearTimeout(toastT); toastT=setTimeout(()=>t.style.display='none', 6000); }
-function confirmDlg(html){ return new Promise(res=>{ const d=$('#dlg'); $('#dlg-body').innerHTML=html; d.showModal();
-  const done=v=>{ d.close(); $('#dlg-yes').onclick=null; $('#dlg-no').onclick=null; res(v); };
+function toast(msg, bad){ const t=$('#toast'); t.textContent=msg; t.className='toast'+(bad?' bad':''); t.style.display='block';
+  // 1.6.5: a modal dialog (the invoice) sits in the top layer, above any z-index: show the toast as a popover,
+  // re-opened every time so it lands above whatever modal is open now
+  if(t.showPopover){ try{ if(t.matches(':popover-open')) t.hidePopover(); t.showPopover(); }catch(e){} }
+  clearTimeout(toastT); toastT=setTimeout(()=>{ t.style.display='none'; if(t.hidePopover){ try{ t.hidePopover(); }catch(e){} } }, 6000); }
+function confirmDlg(html, o){ o=o||{}; return new Promise(res=>{ const d=$('#dlg'); $('#dlg-body').innerHTML=html;
+  d.className=o.big?'big':''; $('#dlg-yes').textContent=o.yes||'Confirmar'; $('#dlg-no').textContent=o.no||'Cancelar'; d.showModal();
+  if(o.big) setTimeout(()=>$('#dlg-no').focus(),0);     // the safe button has the focus: Enter does not rent
+  const done=v=>{ d.close(); d.className=''; $('#dlg-yes').onclick=null; $('#dlg-no').onclick=null; d.oncancel=null; res(v); };
+  d.oncancel=ev=>{ ev.preventDefault(); done(false); };
   $('#dlg-yes').onclick=()=>done(true); $('#dlg-no').onclick=()=>done(false); }); }
 async function api(path, body){
   const r = await fetch(path, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {});
@@ -818,8 +910,15 @@ async function loadMarket(){
       const id=b.dataset.rent, hours=parseFloat($('#rh-'+id).value), cost=hours*parseFloat(b.dataset.hc);
       const bl=blackMap().get(String(id));
       const addr=state?.rent_address;
-      if(!await confirmDlg(`<b>Alquilar rig ${id} "${esc(b.dataset.name)}"</b>${bl?`<p style="color:#ff3b5c">👎 Está en tu lista negra: ${esc(blackWhy(bl))}.</p>`:''}<p>${parseFloat(b.dataset.th).toFixed(2)} TH durante <b>${hours} h</b> = ${(hours*parseFloat(b.dataset.th)).toFixed(0)} TH·h<br>Coste estimado: <b>${fmtBtc(cost)} ${esc(L().coin)}</b> (fee incluida), del saldo confirmado de MRR.</p>
-        <p>Mina a tu gateway (perfil ${esc(state?.profile_id)}) como <span class="mono">${addr?esc(addr):'address del perfil'}.mrr&lt;número de alquiler&gt;</span>.</p><p class="muted">Solo se alquila si confirmas. No hay nada automático.</p>`)) return;
+      const th=parseFloat(b.dataset.th);
+      if(!await confirmDlg(`<div class="bighead"><span class="tag mrrb">MRR</span> ¿Alquilar este rig?</div>
+        ${bl?`<p class="bigwarn">👎 Está en tu lista negra: ${esc(blackWhy(bl))}.</p>`:''}
+        <dl class="bigsum"><dt>Rig</dt><dd>${esc(id)} · ${esc(b.dataset.name)}</dd><dt>Potencia</dt><dd>${fmtTh(th)}</dd>
+        <dt>Horas</dt><dd>${hours} h <small>(${(hours*th).toFixed(0)} TH·h)</small></dd>
+        <dt>Total</dt><dd class="tot">${fmtBtc(cost)} ${esc(L().coin)}</dd></dl>
+        <p class="fine">Fee de MRR incluida, sale del saldo confirmado de MRR. Mina a tu gateway (perfil ${esc(state?.profile_id)}) como <span class="mono">${addr?esc(addr):'address del perfil'}.mrr&lt;número de alquiler&gt;</span>.</p>
+        <p class="fine">MRR cobra al momento: un alquiler de MRR no se puede cancelar después. Solo se alquila si pulsas «Sí, alquilar».</p>`,
+        {big:true, yes:'Sí, alquilar', no:'No, cancelar'})) return;
       try{ const r=await api('/api/rent',{rig:id,hours}); toast(r.summary); refresh(true); loadMarket(); loadAudit(); }catch(e){ toast(e.message,true); }
     });
   }catch(e){ $('#mkt-best').textContent='error: '+e.message; }
@@ -884,7 +983,9 @@ function paFill(v){
   const set=(id,val)=>{ const e=$(id); if(!e.dataset.dirty) e.value=val; };
   set('#pa-to', s.recipient||''); set('#pa-thr', s.threshold||''); set('#pa-minth', s.min_th||''); set('#pa-minh', s.min_hours||'');
   set('#pa-int', s.interval_min||5); set('#pa-relays', (s.relays||[]).join('\n'));
-  $('#pa-fee').checked=!!s.with_fee; $('#pa-online').checked=!!s.online_only; $('#pa-favs').checked=!!s.favorites_only;
+  $('#pa-fee').checked=!!s.with_fee; $('#pa-online').checked=!!s.online_only; $('#pa-favs').checked=!!s.favorites_only; $('#pa-tg').checked=!!s.telegram;
+  const tg=v.telegram||{}; $('#pa-tg-st').textContent=tg.configured?'(bot configurado, chat '+tg.chat_id+')':'(falta configurar el bot, abajo)';
+  if(!$('#pa-tg-chat').dataset.dirty) $('#pa-tg-chat').value=tg.chat_id||'';
   $('#pa-from').textContent=v.panel_npub||'(se crea al activar)'; $('#pa-regen').style.display=v.panel_npub?'':'none';
   $('#pa-info').textContent=on?(v.ready?'⚠ '+v.ready:(v.below?v.below+' rig(s) por debajo ahora':'vigilando')):'apagado';
   const l=v.last; let h='';
@@ -900,23 +1001,137 @@ async function loadAlerts(){ try{ paFill(await api('/api/alerts')); }catch(e){ /
 ['#pa-to','#pa-thr','#pa-minth','#pa-minh','#pa-int','#pa-relays'].forEach(id=>{ const e=$(id); if(e) e.addEventListener('input',()=>e.dataset.dirty='1'); });
 function paBody(){ return {recipient:$('#pa-to').value.trim(), threshold:$('#pa-thr').value||0, with_fee:$('#pa-fee').checked,
   min_th:$('#pa-minth').value||0, min_hours:$('#pa-minh').value||0, interval_min:$('#pa-int').value||5,
-  online_only:$('#pa-online').checked, favorites_only:$('#pa-favs').checked, relays:$('#pa-relays').value}; }
+  online_only:$('#pa-online').checked, favorites_only:$('#pa-favs').checked, relays:$('#pa-relays').value, telegram:$('#pa-tg').checked}; }
+$('#pa-tg-chat').addEventListener('input',()=>$('#pa-tg-chat').dataset.dirty='1');
+$('#pa-tg-save').onclick=async()=>{ try{ const v=await api('/api/alerts/telegram',{token:$('#pa-tg-token').value.trim(), chat_id:$('#pa-tg-chat').value.trim()});
+  $('#pa-tg-token').value=''; delete $('#pa-tg-chat').dataset.dirty; paFill(Object.assign({enabled:true},v)); toast(v.telegram&&v.telegram.configured?'Bot de Telegram guardado':'Bot de Telegram quitado'); }catch(e){ toast(e.message,true); } };
 function paClean(){ ['#pa-to','#pa-thr','#pa-minth','#pa-minh','#pa-int','#pa-relays'].forEach(id=>delete $(id).dataset.dirty); }
 $('#pa-save').onclick=async()=>{ try{ const v=await api('/api/alerts', paBody()); paClean(); paFill(Object.assign({enabled:true},v)); toast('Avisos: guardado'); }catch(e){ toast(e.message,true); } };
 $('#pa-sw').onclick=async()=>{ const on=!(PA&&PA.settings&&PA.settings.enabled);
   try{ const v=await api('/api/alerts', Object.assign(paBody(),{enabled:on})); paClean(); paFill(Object.assign({enabled:true},v)); toast(on?'Avisos encendidos':'Avisos apagados'); }catch(e){ toast(e.message,true); } };
 $('#pa-test').onclick=async()=>{ $('#pa-res').textContent='enviando…';
-  try{ const v=await api('/api/alerts/test',{}); paFill(Object.assign({enabled:true},v)); toast('Prueba enviada: mira tus mensajes de Nostr'); }catch(e){ toast(e.message,true); loadAlerts(); } };
+  try{ const v=await api('/api/alerts/test',{}); paFill(Object.assign({enabled:true},v)); toast('Prueba enviada: mira tus mensajes'+(PA&&PA.settings&&PA.settings.telegram?' (Nostr / Telegram)':' de Nostr')); }catch(e){ toast(e.message,true); loadAlerts(); } };
 $('#pa-check').onclick=async()=>{ $('#pa-res').textContent='mirando el mercado…';
   try{ const v=await api('/api/alerts/check',{}); paFill(Object.assign({enabled:true},v)); const r=v.result||{};
     toast(r.skipped?('No mira: '+r.skipped):(r.new?(r.new+' rig(s) nuevo(s) por debajo: aviso enviado'):('Nada nuevo ('+(r.below||0)+' por debajo, ya avisados)'))); }catch(e){ toast(e.message,true); } };
 $('#pa-regen').onclick=async()=>{ if(!await confirmDlg('<b>Regenerar la clave del panel</b><p class="muted">Los avisos llegarán desde un npub nuevo; si seguías al anterior, tendrás que seguir al nuevo.</p>')) return;
   try{ paFill(Object.assign({enabled:true}, await api('/api/alerts/regenerate',{}))); toast('Clave nueva'); }catch(e){ toast(e.message,true); } };
 
+
+// ---------------------------------------------------------------- 1.6.5: hide data for screenshots
+// Payout addresses, gateways (host:port), IPs, onion names, workers mrr…/pyb…/p2h… and rental numbers are
+// masked in every text the panel shows (also what it renders later), inputs are blurred. Per browser.
+const HIDE_KEY='mrrcc.hide', HIDE_ORIG=new WeakMap();
+const HIDE_KEEP=new Set(['miningrigrentals.com','www.miningrigrentals.com','b.pyblock.xyz','pyblock.xyz','github.com','cdnjs.cloudflare.com']);
+const HIDE_NOT_TLD=new Set(['json','db','html','js','py','txt','md','png','jpg','jpeg','svg','css','mjs','wal','shm','service','conf','pem','tmp','lock','php','s9pk','yml','yaml','sh']);
+const HIDE_RX=[
+  [/\b(?:bc1|tb1|bcrt1)[02-9ac-hj-np-z]{6,87}\b/gi, 'bc1••••'],
+  [/\b(?:bc1|tb1)[a-z0-9]{0,10}(?:…|\.\.\.)[a-z0-9]{2,12}\b/gi, 'bc1••••'],
+  [/\b[13][1-9A-HJ-NP-Za-km-z]{25,34}\b/g, '••••'],
+  [/\b[a-z2-7]{16,56}\.onion\b/gi, '••••.onion'],
+  [/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '•.•.•.•'],
+  [/\b(?:[0-9a-f]{1,4}:{1,2}){3,7}[0-9a-f]{1,4}\b/gi, '••:••:••'],
+  [/\b((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,24}))(:\d{2,5})?\b/gi, (m,host,tld,port)=>
+     (HIDE_NOT_TLD.has(tld.toLowerCase()) || (!port && HIDE_KEEP.has(host.toLowerCase()))) ? m : '••••'+(port?':••••':'')],
+  [/\b(mrr|pyb|p2h)([0-9a-f]{4,})\b/gi, '$1••••'],
+  [/(?<![\w.,])#?\d{7,9}(?![\w,]|\.\d)/g, '#•••••'],
+];
+function hideText(t){ let out=t; for(const [rx,rep] of HIDE_RX) out=out.replace(rx, rep); return out; }
+function hideNode(n){ const cur=n.nodeValue; if(!cur||cur.length<4) return; if(n._hm===cur) return;
+  const m=hideText(cur); if(m!==cur){ HIDE_ORIG.set(n,cur); n._hm=m; n.nodeValue=m; } }
+function hideEl(el){ if(el.title){ if(el.dataset.otitle===undefined||el.title!==el.dataset.htitle){ const m=hideText(el.title); if(m!==el.title){ el.dataset.otitle=el.title; el.dataset.htitle=m; el.title=m; } } } }
+function hideTree(root){
+  if(root.nodeType===3){ hideNode(root); return; }
+  if(root.nodeType!==1 || /^(SCRIPT|STYLE)$/.test(root.nodeName)) return;
+  hideEl(root); root.querySelectorAll('[title]').forEach(hideEl);
+  const w=document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode:n=>/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode&&n.parentNode.nodeName)?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+  let n; while((n=w.nextNode())) hideNode(n);
+}
+function unhideAll(){
+  const w=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+  while((n=w.nextNode())){ if(n._hm!==undefined && n.nodeValue===n._hm && HIDE_ORIG.has(n)) n.nodeValue=HIDE_ORIG.get(n); delete n._hm; }
+  document.querySelectorAll('[data-otitle]').forEach(el=>{ if(el.title===el.dataset.htitle) el.title=el.dataset.otitle; delete el.dataset.otitle; delete el.dataset.htitle; });
+}
+const hideMO=new MutationObserver(muts=>{ if(!document.body.classList.contains('hide')) return;
+  for(const m of muts){ if(m.type==='characterData') hideNode(m.target); else if(m.type==='attributes') hideEl(m.target); else m.addedNodes.forEach(hideTree); } });
+function setHide(on, save){
+  document.body.classList.toggle('hide', on); $('#btn-hide').classList.toggle('on', on);
+  $('#btn-hide').textContent=on?'🙈 datos ocultos':'🙈 ocultar datos';
+  if(on){ hideTree(document.body); hideMO.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title']}); }
+  else { hideMO.disconnect(); unhideAll(); }
+  if(save){ try{ localStorage.setItem(HIDE_KEY, on?'1':'0'); }catch(e){} }
+}
+$('#btn-hide').onclick=()=>setHide(!document.body.classList.contains('hide'), true);
+try{ if(localStorage.getItem(HIDE_KEY)==='1') setHide(true, false); }catch(e){}
+
+// ---------------------------------------------------------------- 1.6.5: automatic rentals
+let AR=null;
+const AR_NUM=['price_max','price_min','rpi_min','hour_max','th_min','th_max','last24_min_pct','perf24_min_pct','perf30_min_pct','hours_min','hours_max','daily_budget','max_per_rental','max_concurrent','interval_min'];
+AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e) e.addEventListener('input',()=>e.dataset.dirty='1'); });
+const arN=x=>x==null?'–':Math.round(x).toLocaleString();
+function arFill(v){
+  AR=v; if(!v||!v.enabled){ $('#ar-card').style.display='none'; return; }
+  $('#ar-card').style.display='';
+  const s=v.settings, on=!!s.enabled, real=on&&!s.simulate, u=v.unit||'sats';
+  document.querySelectorAll('.ar-unit').forEach(e=>e.textContent=u);
+  $('#ar-sw').className='switch'+(on?' on':''); $('#ar-label').innerHTML='alquiler automático: '+(!on?'apagado':real?'<span class="ar-real">ALQUILANDO DE VERDAD</span>':'<span class="ar-simtag">simulando</span>');
+  $(s.simulate?'#ar-sim':'#ar-real').checked=true;
+  AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e&&!e.dataset.dirty) e.value=(k==='max_concurrent'||k==='interval_min')?s[k]:(s[k]?s[k]:''); });
+  $('#ar-allow_new').checked=!!s.allow_new;
+  const regs=[...new Set([...(v.regions_seen||[]), ...(s.regions||[])])].sort();
+  const box=$('#ar-regions'); if(!box.dataset.dirty) box.innerHTML=regs.length?regs.map(r=>`<label><input type="checkbox" value="${esc(r)}" ${(s.regions||[]).includes(r)?'checked':''}> ${flag(r)} ${esc(r)}</label>`).join(''):'<span class="muted">(abre el mercado para ver las regiones)</span>';
+  box.onchange=()=>box.dataset.dirty='1';
+  $('#ar-info').textContent=(!on?'apagado':real?'DE VERDAD':'simulando')+' · hoy '+arN(v.spent_24h)+' de '+arN(s.daily_budget)+' '+u+' · '+v.running+' en marcha'+(v.ready?' · ⚠ '+v.ready:'');
+  $('#ar-sum').textContent=v.ready?('Para alquilar de verdad: '+v.ready):'Límites listos.';
+  arRes(v.last, u); arLog(v.log||[], u);
+}
+function arRes(l, u){
+  const el=$('#ar-res'); if(!l){ el.innerHTML='<div class="muted" style="font-size:12.5px">Aún no ha mirado el mercado. Pulsa «Simular ahora».</div>'; return; }
+  const when=new Date(l.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  const why={}; (l.skipped||[]).forEach(x=>why[x.why]=(why[x.why]||0)+1);
+  const head=`<div style="font-size:13px;margin-bottom:6px"><b>${l.mode==='real'?'Última pasada':'Simulación'} (${when})</b>: ${l.plan.length?(l.mode==='real'?'alquilaría/alquiló ':'alquilaría ')+l.plan.length+' rig(s)':'nada dentro de tus rangos'} · ${l.candidates} dentro de los filtros · huecos ${l.slots}${l.left!=null?' · quedan '+arN(l.left)+' '+esc(u)+' de presupuesto':''}${l.error?' · <span class="bad">'+esc(l.error)+'</span>':''}</div>`
+    + (Object.keys(why).length?`<div class="muted" style="font-size:12px;margin-bottom:6px">Descartados: ${Object.entries(why).map(([k,n])=>esc(k)+' '+n).join(' · ')}</div>`:'');
+  el.innerHTML=head+(l.plan.length?`<div class="scroll"><table><thead><tr><th>Rig</th><th>Región</th><th>Hashrate</th><th>RPI</th><th>${esc(u)}/TH/día</th><th>${esc(u)}/h (fee)</th><th>Horas</th><th>Coste</th><th>Perf 30 min</th><th>Perf 24 h</th></tr></thead><tbody>${
+    l.plan.map(i=>`<tr><td class="rig"><a href="https://www.miningrigrentals.com/rigs/${esc(i.id)}" target="_blank" rel="noopener">${esc(i.id)}</a><small>${esc(i.name)}</small></td><td>${flag(i.region)}</td><td>${fmtTh(i.th)}</td><td>${i.rpi==null?'nuevo':Math.round(i.rpi)}</td><td class="mono">${arN(i.price)}</td><td class="mono">${arN(i.hour_fee)}</td><td>${i.hours} h</td><td class="mono"><b>${arN(i.cost)}</b></td><td>${i.perf30!=null?Math.round(i.perf30)+'%':'–'}</td><td>${i.perf24!=null?Math.round(i.perf24)+'%':'–'}</td></tr>`).join('')}</tbody></table></div>`:'');
+}
+function arLog(log, u){
+  const el=$('#ar-log'); if(!log.length){ el.innerHTML=''; return; }
+  el.innerHTML=`<div class="ar-sub">Registro de alquileres automáticos</div><div class="scroll"><table><thead><tr><th>Cuándo</th><th>Modo</th><th>Rig</th><th>Hashrate</th><th>Horas</th><th>${esc(u)}/TH/día</th><th>Coste</th><th>Resultado</th></tr></thead><tbody>${
+    log.slice(0,30).map(e=>`<tr><td class="mono">${new Date(e.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${e.mode==='real'?'<span class="ar-real">real</span>':'<span class="ar-simtag">simulado</span>'}</td><td class="rig">${esc(e.rig)}<small>${esc(e.name)}</small></td><td>${fmtTh(e.th||0)}</td><td>${e.hours} h</td><td class="mono">${arN(e.price)}</td><td class="mono">${arN(e.cost)}</td><td>${e.mode!=='real'?'<span class="muted">lo habría alquilado</span>':e.ok?'<span class="ok">alquiler '+esc(e.rental||'')+'</span>':'<span class="bad">'+esc(e.error||'error')+'</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function arBody(){ const b={}; AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e) b[k]=e.value===''?0:e.value; });
+  b.allow_new=$('#ar-allow_new').checked; b.regions=[...document.querySelectorAll('#ar-regions input:checked')].map(x=>x.value); return b; }
+function arClean(){ AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e) delete e.dataset.dirty; }); delete $('#ar-regions').dataset.dirty; }
+async function arConfirmReal(b){
+  const u=(AR&&AR.unit)||'sats';
+  return confirmDlg(`<div class="bighead">⚠ Alquilar de verdad, solo</div>
+    <p>El panel alquilará en MRR, con tu saldo y sin preguntarte, los rigs que caigan dentro de tus rangos.</p>
+    <dl class="bigsum"><dt>Precio máx.</dt><dd>${arN(+b.price_max)} ${esc(u)}/TH/día</dd><dt>RPI mín.</dt><dd>${+b.rpi_min||'cualquiera'}</dd>
+    <dt>Horas</dt><dd>${+b.hours_min||'–'} – ${+b.hours_max} h</dd><dt>Por alquiler</dt><dd>${arN(+b.max_per_rental)} ${esc(u)}</dd>
+    <dt>A la vez</dt><dd>${+b.max_concurrent||1}</dd><dt>Al día</dt><dd class="tot">${arN(+b.daily_budget)} ${esc(u)}</dd></dl>
+    <p class="fine">Cada alquiler te llega por Telegram/Nostr. Puedes apagarlo cuando quieras con el interruptor. Si algo falla después de mandar un alquiler a MRR, se apaga solo.</p>`,
+    {big:true, yes:'Sí, alquilar de verdad', no:'No, seguir simulando'});
+}
+async function arSave(extra){
+  const b=Object.assign(arBody(), extra||{});
+  const s=AR&&AR.settings||{}, willOn=b.enabled!==undefined?b.enabled:s.enabled, willSim=b.simulate!==undefined?b.simulate:s.simulate;
+  if(willOn && !willSim && !(s.enabled && !s.simulate)){ if(!await arConfirmReal(b)){ arFill(AR); return; } b.confirm=true; }
+  try{ const v=await api('/api/autorent', b); arClean(); arFill(Object.assign({enabled:true},v)); toast(extra&&extra.enabled!==undefined?(extra.enabled?'Alquiler automático encendido'+(willSim?' (simulando)':' (DE VERDAD)'):'Alquiler automático apagado'):'Alquiler automático: guardado'); }
+  catch(e){ toast(e.message,true); loadAutorent(); }
+}
+$('#ar-save').onclick=()=>arSave();
+$('#ar-sw').onclick=()=>arSave({enabled:!(AR&&AR.settings&&AR.settings.enabled)});
+$('#ar-sim').onchange=()=>arSave({simulate:true});
+$('#ar-real').onchange=()=>arSave({simulate:false});
+$('#ar-simnow').onclick=async()=>{ $('#ar-res').innerHTML='<div class="muted">mirando el mercado…</div>';
+  try{ const v=await api('/api/autorent/simulate',{}); arFill(Object.assign({enabled:true},v)); const r=v.result||{};
+    toast(r.skipped?('No mira: '+r.skipped):((r.plan||[]).length?'Alquilaría '+r.plan.length+' rig(s) (simulación)':'Nada dentro de tus rangos ahora')); }catch(e){ toast(e.message,true); loadAutorent(); } };
+async function loadAutorent(){ try{ arFill(await api('/api/autorent')); }catch(e){ /* read-only or off */ } }
+
 // ---------------------------------------------------------------- collapsible sections
 // Title only by default; each section's open/closed state is remembered in this browser.
 const COLL_KEY='mrrcc.coll.';
-const COLL_ON_OPEN={logs:()=>loadLogs(), alerts:()=>loadAlerts()};
+const COLL_ON_OPEN={logs:()=>loadLogs(), alerts:()=>loadAlerts(), autorent:()=>loadAutorent()};
 function collGet(k){ try{ return localStorage.getItem(COLL_KEY+k); }catch(e){ return null; } }
 function collSet(k,v){ try{ localStorage.setItem(COLL_KEY+k, v?'1':'0'); }catch(e){} }
 document.querySelectorAll('.coll').forEach(c=>{
@@ -933,8 +1148,8 @@ document.querySelectorAll('.coll').forEach(c=>{
   t.addEventListener('keydown',ev=>{ if((ev.key==='Enter'||ev.key===' ')&&ev.target===t){ ev.preventDefault(); toggle(); } });
 });
 
-Promise.all([refresh(), loadHistory()]).then(loadMarket).then(loadAlerts); loadLogs();
-setInterval(refresh, 15000); setInterval(loadMarket, 5*60000); setInterval(loadLogs, 60000); setInterval(loadAlerts, 60000);
+Promise.all([refresh(), loadHistory()]).then(loadMarket).then(loadAlerts).then(loadAutorent); loadLogs();
+setInterval(refresh, 15000); setInterval(loadMarket, 5*60000); setInterval(loadLogs, 60000); setInterval(loadAlerts, 60000); setInterval(loadAutorent, 60000);
 // ---------------------------------------------------------------- rental audit (audit.py)
 let audit=null;
 const PAL=['#ffb347','#19d7ff','#3cf59a','#ff6bd6','#ffd23f','#a98bff','#ff7a45','#7eeaff','#9be15d','#ff3b5c','#f7931a','#5ad1c8'];
@@ -1359,6 +1574,7 @@ function renderPyb(d){
   const html = renderPybOrders();
   $('#pyb-orders').innerHTML = html; const o2=$('#pyb-orders2'); if(o2) o2.innerHTML = html;
   document.querySelectorAll('button[data-pybpay]').forEach(b=>b.onclick=()=>openPay(b.dataset.pybpay));
+  document.querySelectorAll('button[data-pybcancel]').forEach(b=>b.onclick=()=>pybCancel(b.dataset.pybcancel));
   document.querySelectorAll('button[data-pybforget]').forEach(b=>b.onclick=async()=>{
     if(!await confirmDlg('<b>Quitar este pedido de la lista</b><p class="muted">Solo se borra de este panel (y su identificador secreto con él).</p>')) return;
     try{ await api('/api/pyblock/forget',{ref:b.dataset.pybforget}); refresh(); }catch(e){ toast(e.message,true); } });
@@ -1431,12 +1647,15 @@ function gwRes(r){ if(!r) return ''; return r.ok ? '<span class="ok">✓ PyBLØC
 function newNonce(){ const a=new Uint8Array(16); crypto.getRandomValues(a); return 'mcc-'+[...a].map(x=>x.toString(16).padStart(2,'0')).join(''); }
 async function pybRent(p){
   const sel=pybSel[p.id], st=stepOf(p, sel.qty), u=L().unit, cat=pyb.catalog;
-  if(!await confirmDlg(`<b><span class="tag pyb">PyBLØCK</span> Alquilar ${sel.qty}× ${esc(p.id)}</b>
-    <p>${fmtTh(st.th)} durante <b>${p.hours} h</b> = ${(st.th*p.hours).toFixed(0)} TH·h<br>
-    Total: <b>${st.total_sats.toLocaleString()} ${esc(u)}</b>${altOf(st.total_sats/1e8)?' <span class="muted">≈ '+esc(altOf(st.total_sats/1e8))+'</span>':''} · ${st.sat_th_day!=null?Math.round(st.sat_th_day).toLocaleString():'–'} ${esc(u)}/TH/día (${pct(st.vs_mrr)} vs MRR)${cat.promo?' · promo −'+esc(cat.promo.discount_pct)+' % ya incluida':''}<br>
-    Pago: <b>${esc(PAYM[sel.pay]||sel.pay)}</b></p>
-    <p>Gateway: <span class="mono">${esc(pyb.gateway)}</span>${pyb.backup?' · respaldo <span class="mono">'+esc(pyb.backup)+'</span>':''}<br>Cobro: <span class="mono" style="word-break:break-all">${esc(pyb.address)}</span>.pyb… <span class="muted">(${esc(pyb.address_source)})</span></p>
-    <p class="muted">PyBLØCK comprueba el gateway y devuelve una factura que caduca enseguida: la pagas tú desde tu wallet. Sin reembolsos. Solo se pide si confirmas.</p>`)) return;
+  if(!await confirmDlg(`<div class="bighead"><span class="tag pyb">PyBLØCK</span> ¿Alquilar esto?</div>
+    <dl class="bigsum"><dt>Paquete</dt><dd>${sel.qty}× ${esc(p.id)}</dd><dt>Potencia</dt><dd>${fmtTh(st.th)}</dd>
+    <dt>Horas</dt><dd>${p.hours} h <small>(${(st.th*p.hours).toFixed(0)} TH·h)</small></dd>
+    <dt>Precio</dt><dd>${st.sat_th_day!=null?Math.round(st.sat_th_day).toLocaleString():'–'} ${esc(u)}/TH/día <small>(${pct(st.vs_mrr)} vs MRR${cat.promo?' · promo −'+esc(cat.promo.discount_pct)+' % incluida':''})</small></dd>
+    <dt>Pago</dt><dd>${esc(PAYM[sel.pay]||sel.pay)}</dd>
+    <dt>Total</dt><dd class="tot">${st.total_sats.toLocaleString()} ${esc(u)}${altOf(st.total_sats/1e8)?' <small>≈ '+esc(altOf(st.total_sats/1e8))+'</small>':''}</dd></dl>
+    <p class="fine">Gateway: <span class="mono">${esc(pyb.gateway)}</span>${pyb.backup?' · respaldo <span class="mono">'+esc(pyb.backup)+'</span>':''}<br>Cobro: <span class="mono" style="word-break:break-all">${esc(pyb.address)}</span>.pyb… <span class="muted">(${esc(pyb.address_source)})</span></p>
+    <p class="fine">PyBLØCK comprueba el gateway y devuelve una factura que caduca enseguida: la pagas tú desde tu wallet. Mientras no la pagues puedes cancelar el pedido desde la propia factura. Sin reembolsos una vez pagado.</p>`,
+    {big:true, yes:'Sí, pedir la factura', no:'No, cancelar'})) return;
   const body={package:p.id, qty:sel.qty, pay:sel.pay, client_nonce:newNonce()};   // same nonce on every retry = same order
   for(;;){
     let r, j;
@@ -1460,7 +1679,7 @@ function renderPybOrders(){
       :o.external?' <span class="tag ext" title="Hecho fuera del panel (web o app de PyBLØCK) y añadido aquí">externo</span>':'';
     if(o.unpaid) return `<div class="vrow pyb dim"><div><span class="tag pyb">PyBLØCK</span>${ext} <b>${name}</b> · ${(o.th||0).toFixed(2)} TH/s × ${o.hours} h · ${(o.total_sats||0).toLocaleString()} ${esc(L().unit)}
         <div class="muted mono" style="font-size:11.5px">${when} · ${esc(PAYM[o.pay]||o.pay)}</div></div>
-      <div><span class="verd unpaid" title="La factura caducó sin pagarse: no hubo alquiler">${esc(o.status_label)}</span>
+      <div><span class="verd unpaid" title="${o.cancelled?'Lo cancelaste antes de pagar: su factura caduca sola (no la pagues)':'La factura caducó sin pagarse: no hubo alquiler'}">${esc(o.status_label)}</span>
         <div class="row" style="margin-top:6px"><button class="small" data-pybforget="${esc(o.ref)}">Quitar</button></div></div></div>`;
     const pend=o.status==='pending_payment'||o.status==='draft', fin=PYB_FINAL.includes(o.status);
     const vcls=o.live?'ok':pend?'pend':o.status==='completed'?'ok':fin?'short':'starting';
@@ -1485,8 +1704,16 @@ function renderPybOrders(){
           a?(a.approx?'Aproximado: shares de las conexiones de PyBLØCK a esta dirección ('+(o.address_workers||[]).join(', ')+') desde el inicio':'Medido en el gateway por shares del worker '+(o.worker||'')+' desde el inicio')+' · ahora mismo '+(o.gateway_th||0).toFixed(2)+' TH/s':'Lo que marca el gateway ahora mismo')}</div></div>
       <div><span class="verd ${vcls}">${esc(o.status_label||o.status)}</span>${a&&o.live?' <span class="verd '+a.verdict+'" title="'+esc(VHELP[a.verdict]||'')+'">'+(VTXT[a.verdict]||a.verdict)+'</span>':''}${a&&o.live&&a.z!=null&&audit&&Math.abs(a.z)>audit.sigma?'<div class="muted mono" style="font-size:11px;margin-top:4px">'+Math.abs(a.z).toFixed(1)+' sigmas</div>':''}${o.percent_done!=null&&o.live?'<div class="muted mono" style="font-size:11px;margin-top:4px">'+o.percent_done.toFixed(1)+' % entregado</div>':''}
         <div class="row" style="margin-top:6px">${pend&&o.payment&&o.sent?`<button class="small pybbtn" data-pybpay="${esc(o.ref)}">Pagar</button>`:''}
+        ${pend&&o.sent&&!o.external&&!o.market?`<button class="small" data-pybcancel="${esc(o.ref)}" title="Si lo pediste por error: deja de esperarlo y lo quita cuando caduque la factura. No la pagues.">Cancelar pedido</button>`:''}
         ${o.has_link?`<a class="small" href="/api/pyblock/open?ref=${encodeURIComponent(o.ref)}" target="_blank" rel="noopener noreferrer">ver en PyBLØCK ↗</a>`:''}
         ${(fin||!o.sent||o.external)?`<button class="small" data-pybforget="${esc(o.ref)}"${o.external&&!fin?' title="Deja de seguirlo en el panel (en PyBLØCK sigue igual)"':''}>Quitar</button>`:''}</div></div></div>`; }).join('');
+}
+async function pybCancel(ref){
+  if(!await confirmDlg('<div class="bighead">¿Cancelar este pedido sin pagar?</div><p>El panel deja de esperarlo y lo quita de la lista cuando caduque su factura (PyBLØCK no tiene botón de cancelar: la factura caduca sola en unos minutos y las máquinas quedan libres).</p><p class="bigwarn">No pagues esa factura después.</p>',
+    {big:true, yes:'Sí, cancelar el pedido', no:'No, volver'})) return;
+  try{ await api('/api/pyblock/cancel',{ref}); clearInterval(pybPayTimer); clearInterval(pybCount); if($('#pyb-dlg').open) $('#pyb-dlg').close();
+    toast('Pedido cancelado: no pagues su factura'); refresh(true); }
+  catch(e){ toast(e.message,true); }
 }
 function loadQR(){ return window.QRious ? Promise.resolve() : new Promise((ok,ko)=>{ const s=document.createElement('script');
   s.src='https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js'; s.onload=ok; s.onerror=ko; document.head.appendChild(s); }); }
@@ -1511,10 +1738,18 @@ function drawPay(o){
     <canvas id="pyb-qr"></canvas><div class="inv" id="pyb-inv" title="Clic para copiar">${esc(code||'sin datos de pago')}</div>
     <div><b style="font-size:16px">${amount}</b> · caduca en <b id="pyb-exp">–</b></div>
     <div class="row" style="justify-content:center;margin-top:8px"><button class="small" id="pyb-copy">Copiar ${isX?'dirección':'factura'}</button>${isX&&pay.xbt_amount!=null?'<button class="small" id="pyb-copyamt">Copiar cantidad</button>':''}</div>
-    <div class="muted" style="font-size:12px;margin-top:8px">Se comprueba cada 10 s. ${pay.xbt_seen?'<span class="ok">Pago visto, esperando confirmaciones ('+esc(pay.xbt_confs||0)+'/'+esc(pay.xbt_confs_needed||'?')+')</span>':''}</div>`;
-  const copy=t=>navigator.clipboard.writeText(t).then(()=>toast('Copiado'),()=>toast('No se pudo copiar',true));
-  $('#pyb-copy').onclick=$('#pyb-inv').onclick=()=>code&&copy(code);
-  const ca=$('#pyb-copyamt'); if(ca) ca.onclick=()=>copy(String(pay.xbt_amount));
+    <div class="muted" style="font-size:12px;margin-top:8px">Se comprueba cada 10 s. ${pay.xbt_seen?'<span class="ok">Pago visto, esperando confirmaciones ('+esc(pay.xbt_confs||0)+'/'+esc(pay.xbt_confs_needed||'?')+')</span>':''}</div>
+    ${o.sent&&!o.external&&!o.market&&!pay.xbt_seen?'<div class="paycancel"><button class="small" id="pyb-cancel">Cancelar pedido (no pagado)</button><div class="muted" style="font-size:11.5px;margin-top:4px">¿Lo pediste por error? Deja de esperarlo; la factura caduca sola. No la pagues después.</div></div>':''}`;
+  // 1.6.5: the button itself says it worked (the toast used to fall behind the dialog's blur)
+  const copy=(t,btn,label)=>{ const ok=()=>{ toast('Copiado'); if(btn){ btn.textContent='✓ '+label; btn.classList.add('copied');
+      setTimeout(()=>{ if(btn.isConnected){ btn.textContent=btn.dataset.label; btn.classList.remove('copied'); } }, 2500); } };
+    const fallback=()=>{ const ta=document.createElement('textarea'); ta.value=t; ta.className='nomask'; ta.style.cssText='position:fixed;opacity:0';
+      (document.querySelector('dialog[open]')||document.body).appendChild(ta); ta.select(); let r=false; try{ r=document.execCommand('copy'); }catch(e){} ta.remove(); return r; };
+    (navigator.clipboard&&window.isSecureContext?navigator.clipboard.writeText(t):Promise.reject()).then(ok,()=>fallback()?ok():toast('No se pudo copiar',true)); };
+  const cb=$('#pyb-copy'); cb.dataset.label=cb.textContent;
+  cb.onclick=$('#pyb-inv').onclick=()=>code&&copy(code, cb, isX?'Dirección copiada':'Factura copiada');
+  const ca=$('#pyb-copyamt'); if(ca){ ca.dataset.label=ca.textContent; ca.onclick=()=>copy(String(pay.xbt_amount), ca, 'Cantidad copiada'); }
+  const cc=$('#pyb-cancel'); if(cc) cc.onclick=()=>pybCancel(o.ref);
   if(code) loadQR().then(()=>{ new QRious({element:$('#pyb-qr'), size:230, value:isX?code:'lightning:'+code}); }).catch(()=>{ $('#pyb-qr').style.display='none'; });
   else $('#pyb-qr').style.display='none';
   const tick=()=>{ const e=$('#pyb-exp'); if(!e) return; if(!pay.expires_at){ e.textContent='?'; return; }

@@ -198,15 +198,23 @@ class MRR:
         })
 
 
-def telegram(cfg, text):
-    tg = cfg["telegram"]
+def telegram_send(cfg, text):
+    """Send `text` through the bot of config.json "telegram". (ok, error)."""
+    tg = cfg.get("telegram") or {}
     if not tg.get("token") or not tg.get("chat_id"):
-        return
+        return False, "sin bot de Telegram configurado"
     try:
         data = urllib.parse.urlencode({"chat_id": tg["chat_id"], "text": text}).encode()
         urllib.request.urlopen(f"https://api.telegram.org/bot{tg['token']}/sendMessage", data=data, timeout=15)
+        return True, None
     except Exception as e:  # never let alerts break the bot
-        print(f"[telegram failed: {e}]", file=sys.stderr)
+        err = str(e).replace(str(tg.get("token")), "<token>")[:160]
+        print(f"[telegram failed: {err}]", file=sys.stderr)
+        return False, err
+
+
+def telegram(cfg, text):
+    telegram_send(cfg, text)
 
 
 _log_seen = {}
