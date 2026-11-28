@@ -59,6 +59,21 @@ STATE_LABELS = {   # Spanish names shown on the dashboard and in notices
 }
 
 
+_seen = {}
+
+
+def _log_once(tag, err, every=600):
+    """The same failure printed once per `every` seconds, not on every pass (1.6.5)."""
+    key = (tag, str(err)[:300])
+    now = time.time()
+    if now - _seen.get(key, 0) < every:
+        return
+    _seen[key] = now
+    if len(_seen) > 300:
+        _seen.clear()
+    print(f"[{tag}: {key[1]}]", flush=True)
+
+
 class OrderError(Exception):
     """An order the API refused. `retryable` means the same client_nonce may be sent again."""
 
@@ -997,7 +1012,7 @@ class PyBlock:
                     try:
                         self.on_finish(rec)
                     except Exception as e:
-                        print(f"[pyblock history failed: {e}]", flush=True)
+                        _log_once("pyblock history failed", e)
 
     def poll_all(self):
         with self.lock:
@@ -1018,7 +1033,7 @@ class PyBlock:
                 self.poll_all()
                 self.packages()
             except Exception as e:   # never let a bad answer kill the thread
-                print(f"[pyblock poll failed: {e}]", flush=True)
+                _log_once("pyblock poll failed", e)
             time.sleep(every)
 
     def forget(self, ref):
@@ -1174,7 +1189,7 @@ class PyBlock:
                         o["analysis"]["approx"] = True
                 except Exception as e:
                     o["analysis"] = None
-                    print(f"[pyblock analyse failed: {e}]", flush=True)
+                    _log_once("pyblock analyse failed", e)
         live = [o for o in orders if o["live"]]
         return {
             "enabled": bool(p.get("enabled", True)), "error": err, "catalog": cat,

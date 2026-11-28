@@ -346,7 +346,7 @@ def poll_gateway():
         try:
             AUDIT[0].record(data["clients"], GATEWAY_POLL)
         except Exception as e:
-            print(f"[audit record failed: {e}]", file=sys.stderr, flush=True)
+            mrr_bot.log_once("audit record failed", e)
     with lock:
         cache["gateway"] = {"at": time.time(), "data": data, "error": err}
         if data:
@@ -359,7 +359,7 @@ def poll_others(c, t):
     try:
         lst = gw_mod.extra(gw_mod.listing(c))
     except Exception as e:
-        print(f"[gateways listing failed: {e}]", file=sys.stderr, flush=True)
+        mrr_bot.log_once("gateways listing failed", e)
         return
     for g in lst:
         k = g["key"]
@@ -372,7 +372,7 @@ def poll_others(c, t):
             try:
                 AUDIT[0].record(audit_rows(data["clients"], k), GATEWAY_POLL)
             except Exception as e:
-                print(f"[audit record failed ({k}): {e}]", file=sys.stderr, flush=True)
+                mrr_bot.log_once(f"audit record failed ({k})", e)
         with lock:
             cache["gw"][k] = {"at": time.time(), "data": data, "error": err}
             if data:
@@ -392,7 +392,7 @@ def others_loop():
         try:
             poll_others(cfg(), int(time.time()))
         except Exception as e:      # never take the dashboard down
-            print(f"[other gateways failed: {e}]", file=sys.stderr, flush=True)
+            mrr_bot.log_once("other gateways failed", e)
         time.sleep(GATEWAY_POLL)
 
 
@@ -485,7 +485,7 @@ def mrr_overview(force=False):
             prices = rig_prices([r["rig_id"] for r in rentals], c)
         except Exception as e:    # the renewal price is a nicety: never lose the overview over it
             prices = dict(_rig_prices["data"])   # keep the last known ones (MRR limits to 100 calls/min)
-            print(f"[rig prices failed: {e}]", file=sys.stderr, flush=True)
+            mrr_bot.log_once("rig prices failed", e)
         for r in rentals:
             r["renew_sat_th_day"] = prices.get(str(r["rig_id"]))
         data = {"balance": {"confirmed": confirmed, "unconfirmed": unconfirmed, "currency": c["currency"]},
@@ -720,7 +720,7 @@ def rental_pools(rentals):
         try:
             return AUDIT[0].pools()
         except Exception as e:
-            print(f"[rental pools failed: {e}]", file=sys.stderr, flush=True)
+            mrr_bot.log_once("rental pools failed", e)
             return {}
     now = time.time()
     with lock:
@@ -739,7 +739,7 @@ def rental_pools(rentals):
             finally:
                 mrr_bot.save_state(api.state)
         except Exception as e:
-            print(f"[rental pools failed: {e}]", file=sys.stderr, flush=True)
+            mrr_bot.log_once("rental pools failed", e)
         with lock:
             _pool_cache.update(pc)
     return {k: (v[0], v[1]) for k, v in pc.items() if v[1]}
@@ -801,7 +801,7 @@ def profile_gateway(api, p, lst):
     try:
         host, port = profile_pool(api, p)
     except Exception as e:
-        print(f"[profile pool failed: {e}]", file=sys.stderr, flush=True)
+        mrr_bot.log_once("profile pool failed", e)
         return {"pool": "", "gw": None}
     if not port:
         return {"pool": "", "gw": None}
@@ -1114,7 +1114,7 @@ def other_rentals():
                 g["window_s"] = int(span)
                 g["first_seen"] = first
             except Exception as e:
-                print(f"[other rentals measure failed: {e}]", file=sys.stderr, flush=True)
+                mrr_bot.log_once("other rentals measure failed", e)
         out.append(g)
     return sorted(out, key=lambda g: -(g["th_1h"] or g["th_now"]))
 
@@ -1200,7 +1200,7 @@ def ticket_loop():
                 if n:
                     print(f"[refunds] {n} history row(s) updated from MRR", file=sys.stderr, flush=True)
             except Exception as e:
-                print(f"[refunds failed: {e}]", file=sys.stderr, flush=True)
+                mrr_bot.log_once("refunds failed", e)
             c = cfg()
             data, _ = mrr_overview()
             rentals = (data or {}).get("rentals") or []
@@ -1214,7 +1214,7 @@ def ticket_loop():
                     "action": {"type": "autoticket", "rental": rid}} for rid in done)
                 mrr_bot.save_state(st)
         except Exception as e:     # never take the dashboard down
-            print(f"[autoticket failed: {e}]", file=sys.stderr, flush=True)
+            mrr_bot.log_once("autoticket failed", e)
 
 
 # ----------------------------------------------------------------------------- systemd
@@ -1314,7 +1314,7 @@ def edit_alerts(updates):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "mrr-dashboard/1.6.4"
+    server_version = "mrr-dashboard/1.6.5"
 
     def log_message(self, fmt, *args):
         if "/api/" not in (args[0] if args else ""):
@@ -1666,7 +1666,54 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": str(e)}, 500)
 
 
+# A client that goes away before its answer is written (a closed tab, a cancelled sparkline
+# request) is normal: no traceback for it (1.6.5).
+QUIET_NET_ERRORS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], QUIET_NET_ERRORS):
+            return
+        super().handle_error(request, client_address)
+
+
+_INSTANCE = [None]
+
+
+def single_instance(path, wait=90, sleep=1.0):
+    """Hold an exclusive lock on `path` for the life of the process (1.6.5): two dashboards on
+    the same data (a platform restarting the app while the old process still runs) would
+    share audit.db and the state files. Waits up to `wait` s for the other one to go, then
+    gives up with an error."""
+    import fcntl
+    f = open(path, "a+")
+    t0, told = time.time(), False
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except (BlockingIOError, PermissionError):
+            if time.time() - t0 >= wait:
+                f.close()
+                raise SystemExit(f"[startup] another MRR Command Center is still running on {os.path.dirname(path)}"
+                                 f" (lock {path}); not starting a second one")
+            if not told:
+                print(f"[startup] another MRR Command Center holds {path}; waiting for it to stop", file=sys.stderr, flush=True)
+                told = True
+            time.sleep(sleep)
+    f.seek(0)
+    f.truncate()
+    f.write(f"{os.getpid()}\n")
+    f.flush()
+    _INSTANCE[0] = f
+    return f
+
+
 def main():
+    single_instance(os.path.join(os.path.dirname(mrr_bot.CONFIG_PATH), ".dashboard.lock"))
     raw = ensure_dashboard_config()
     load_history()
     c = cfg()
@@ -1700,7 +1747,7 @@ def main():
     if AUDIT[0]:
         threading.Thread(target=ticket_loop, daemon=True).start()
     port = int(raw.get("dashboard_port") or 7160)
-    srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    srv = Server(("0.0.0.0", port), Handler)
     print(f"MRR Command Center on http://0.0.0.0:{port}/ (user: any, password in config.json)", flush=True)
     try:
         srv.serve_forever()

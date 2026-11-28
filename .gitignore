@@ -17,3 +17,7 @@ p2hash.json.tmp
 config.json.tmp
 price_alert.json
 price_alert.json.tmp
+.dashboard.lock
+audit.db.corrupt-*
+autorent.json
+autorent.json.tmp

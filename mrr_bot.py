@@ -209,6 +209,29 @@ def telegram(cfg, text):
         print(f"[telegram failed: {e}]", file=sys.stderr)
 
 
+_log_seen = {}
+
+
+def log_once(tag, err, every=600, out=None):
+    """Print "[tag: err]" the first time; the same message again only every `every` seconds,
+    with how many times it repeated in between (1.6.5: a failing loop used to print the same
+    error every few seconds for hours)."""
+    msg = str(err)[:300]
+    key = (tag, msg)
+    now = time.time()
+    seen = _log_seen.get(key)
+    if seen and now - seen[0] < every:
+        seen[1] += 1
+        return False
+    rep = f" (repeated {seen[1]} times)" if seen and seen[1] else ""
+    _log_seen[key] = [now, 0]
+    if len(_log_seen) > 500:
+        for k in sorted(_log_seen, key=lambda k: _log_seen[k][0])[:250]:
+            _log_seen.pop(k, None)
+    print(f"[{tag}: {msg}]{rep}", file=out or sys.stderr, flush=True)
+    return True
+
+
 # ----------------------------------------------------------------------------- analysis
 def candidate_rigs(cfg, rigs, market_price, rejected=None):
     """Usable rigs, cheapest first. If [rejected] is a list, the available+online rigs that a

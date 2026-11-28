@@ -471,7 +471,7 @@ class WebSocket:
         if acc != [want]:
             raise WSClosed("handshake: bad accept key")
 
-    def _frame(self, opcode, payload):
+    def _frame_bytes(self, opcode, payload):
         n = len(payload)
         head = bytes([0x80 | opcode])
         if n < 126:
@@ -482,8 +482,15 @@ class WebSocket:
             head += bytes([0x80 | 127]) + struct.pack(">Q", n)
         mask = secrets.token_bytes(4)
         body = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        return head + mask + body
+
+    def _frame(self, opcode, payload):
+        data = self._frame_bytes(opcode, payload)
         with self.wlock:
-            self.sock.sendall(head + mask + body)
+            self.sock.sendall(data)
+
+    def _frame_locked(self, opcode, payload):
+        self.sock.sendall(self._frame_bytes(opcode, payload))
 
     def send(self, text):
         self._frame(0x1, text.encode())
@@ -529,13 +536,30 @@ class WebSocket:
                     return b"".join(parts).decode("utf-8", "replace")
 
     def close(self):
+        """Close from the thread that reads this socket (Relay._run). Under the write lock, so no
+        other thread is inside sendall() when the descriptor is released."""
+        with self.wlock:
+            try:
+                self._frame_locked(0x8, b"")
+            except (OSError, ValueError):
+                pass
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+
+    def abort(self):
+        """Wake up whoever is blocked in recv() WITHOUT releasing the file descriptor.
+
+        1.6.5: closing a TLS socket from another thread while its reader sits in recv() freed
+        the descriptor number while OpenSSL, inside that recv(), still held it. SQLite then got
+        the same number for audit.db and OpenSSL read the database as a TLS record, failed and
+        wrote its alert into it: 'SQLit' + 0x17 0x03 0x03... at offset 5, and from then on every
+        query said "file is not a database". shutdown() makes the reader's recv() return with
+        the descriptor still ours; the reader closes it itself (close() above)."""
         try:
-            self._frame(0x8, b"")
-        except OSError:
-            pass
-        try:
-            self.sock.close()
-        except OSError:
+            socket.socket.shutdown(self.sock, socket.SHUT_RDWR)
+        except (OSError, ValueError):
             pass
 
 
@@ -636,12 +660,17 @@ class Relay:
         return w[1], w[2]
 
     def close(self):
+        """Stop the relay from any thread. Never closes the socket here: _run, the thread that
+        reads it, does (see WebSocket.abort)."""
         self.closed = True
-        try:
-            if self.ws:
-                self.ws.close()
-        except Exception:
-            pass
+        ws = self.ws
+        if ws is not None:
+            abort = getattr(ws, "abort", None)
+            try:
+                if abort:
+                    abort()
+            except Exception:
+                pass
 
 
 class Pool:
