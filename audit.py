@@ -105,30 +105,50 @@ def parse_diff(txt):
     return v * SI[m.group(2)] / HASHES_PER_DIFF if m.group(2) else v
 
 
+def is_damaged(e):
+    """A SQLite error that means the file itself is damaged (not a lock or a bad query)."""
+    m = str(e).lower()
+    return isinstance(e, sqlite3.DatabaseError) and ("not a database" in m or "malformed" in m)
+
+
+def log(msg):
+    print(f"[audit] {msg}", file=sys.stderr, flush=True)
+
+
 class Audit:
+    KEEP_DAMAGED = 3        # damaged copies kept aside (audit.db.corrupt-<stamp>); older ones are deleted
+    HEAL_EVERY = 60         # s: at most one runtime recovery per minute
+
     def __init__(self, here, cfg):
         self.s = settings(cfg)
         path = self.s["db"]
         self.path = path if os.path.isabs(path) else os.path.join(here, path)
         self.poll = 10
         self._last_prune = 0
+        # 1.6.5: connections are opened per operation by many threads; a runtime recovery has to
+        # wait until none is open (and hold new ones back) before it moves the files away.
+        self._gate = threading.Condition()
+        self._users = 0
+        self._healing = False
+        self._gen = 0
+        self._healed_at = 0.0
+        self.recoveries = []    # [(unix time, reason)] of this run, for the dashboard
         try:
-            self._init()
+            new_bl = self._init()
         except sqlite3.DatabaseError as e:
             # 1.6.3: a damaged audit.db ("file is not a database", "malformed", after a power cut
             # or a full disk) used to stop the dashboard from starting at all. The audit is a
             # history that rebuilds itself: keep the damaged file aside and start a new one.
-            stamp = time.strftime("%Y%m%d-%H%M%S")
-            for suffix in ("", "-wal", "-shm"):
-                if os.path.exists(self.path + suffix):
-                    os.replace(self.path + suffix, f"{self.path}.corrupt-{stamp}{suffix}")
-            print(f"[audit] {self.path} was damaged ({e}); moved aside to {self.path}.corrupt-{stamp}, "
-                  "starting a new audit database", file=sys.stderr, flush=True)
-            self._init()
+            where = self._move_aside()
+            log(f"{self.path} was damaged ({e}); moved aside to {where}, starting a new audit database")
+            self.recoveries.append((int(time.time()), str(e)))
+            new_bl = self._init()
+        if new_bl:
+            self._blacklist_backfill()
 
     # ------------------------------------------------------------------ storage
     @contextlib.contextmanager
-    def db(self):
+    def _connect(self):
         conn = sqlite3.connect(self.path, timeout=15)
         conn.row_factory = sqlite3.Row
         try:
@@ -137,8 +157,83 @@ class Audit:
         finally:
             conn.close()   # `with conn` alone commits but does not close
 
+    @contextlib.contextmanager
+    def db(self):
+        """One connection for one operation. If SQLite says the file is damaged, the database is
+        moved aside and recreated once (1.6.5) instead of failing every few seconds until a
+        restart; the operation that found it still raises."""
+        with self._gate:
+            while self._healing:
+                self._gate.wait()
+            self._users += 1
+            gen = self._gen
+        damaged = None
+        try:
+            with self._connect() as conn:
+                yield conn
+        except sqlite3.DatabaseError as e:
+            if is_damaged(e):
+                damaged = e
+            raise
+        finally:
+            with self._gate:
+                self._users -= 1
+                self._gate.notify_all()
+            if damaged is not None:
+                self._heal(gen, damaged)
+
+    def _heal(self, gen, err):
+        with self._gate:
+            if gen != self._gen or self._healing:
+                return              # another thread already did it (or is doing it)
+            if time.time() - self._healed_at < self.HEAL_EVERY:
+                return
+            self._healing = True
+            # every other connection finishes (or fails) first; a nested one in this same
+            # thread would never close, so do not wait for ever
+            self._gate.wait_for(lambda: self._users == 0, timeout=15)
+        try:
+            where = self._move_aside()
+            self._init()
+            log(f"{self.path} became damaged while running ({err}); moved aside to {where}, "
+                "started a new audit database")
+            self.recoveries.append((int(time.time()), str(err)))
+        except Exception as e:      # noqa: BLE001 - never leave the gate closed
+            log(f"could not recreate {self.path}: {e}")
+        finally:
+            with self._gate:
+                self._gen += 1
+                self._healed_at = time.time()
+                self._healing = False
+                self._gate.notify_all()
+
+    def _move_aside(self):
+        """Move audit.db and its -wal/-shm to audit.db.corrupt-<stamp>[-wal|-shm] (a stale -wal
+        left next to a new file would be replayed into it) and keep only the last few."""
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        dest = f"{self.path}.corrupt-{stamp}"
+        n = 1
+        while os.path.exists(dest):
+            n += 1
+            dest = f"{self.path}.corrupt-{stamp}-{n}"
+        for suffix in ("", "-wal", "-shm"):
+            if os.path.exists(self.path + suffix):
+                os.replace(self.path + suffix, dest + suffix)
+        try:
+            d, base = os.path.split(self.path)
+            mains = sorted(f for f in os.listdir(d or ".")
+                           if f.startswith(base + ".corrupt-") and not f.endswith(("-wal", "-shm")))
+            for old in mains[:-self.KEEP_DAMAGED]:
+                for suffix in ("", "-wal", "-shm"):
+                    with contextlib.suppress(OSError):
+                        os.remove(os.path.join(d, old + suffix))
+        except OSError:
+            pass
+        return dest
+
     def _init(self):
-        with self.db() as c:
+        """Create/upgrade the tables. Returns True when the blacklist table is new (backfill it)."""
+        with self._connect() as c:
             c.execute("PRAGMA journal_mode=WAL")
             c.execute("""CREATE TABLE IF NOT EXISTS samples (
                 ts INTEGER NOT NULL, skey TEXT NOT NULL, session_start INTEGER NOT NULL,
@@ -185,8 +280,7 @@ class Audit:
             c.execute("""CREATE TABLE IF NOT EXISTS tickets (
                 rental_id TEXT PRIMARY KEY, at INTEGER NOT NULL, verdict TEXT, pct REAL, mrr_pct REAL,
                 evidence TEXT, message_sent INTEGER, error TEXT)""")
-        if new_bl:
-            self._blacklist_backfill()
+        return new_bl
 
     def record(self, clients, poll_seconds):
         """Store one gateway poll (the parsed client list of dashboard.py)."""

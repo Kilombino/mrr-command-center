@@ -201,15 +201,46 @@ class MRR:
         })
 
 
-def telegram(cfg, text):
-    tg = cfg["telegram"]
+def telegram_send(cfg, text):
+    """Send `text` through the bot of config.json "telegram". (ok, error)."""
+    tg = cfg.get("telegram") or {}
     if not tg.get("token") or not tg.get("chat_id"):
-        return
+        return False, "sin bot de Telegram configurado"
     try:
         data = urllib.parse.urlencode({"chat_id": tg["chat_id"], "text": text}).encode()
         urllib.request.urlopen(f"https://api.telegram.org/bot{tg['token']}/sendMessage", data=data, timeout=15)
+        return True, None
     except Exception as e:  # never let alerts break the bot
-        print(f"[telegram failed: {e}]", file=sys.stderr)
+        err = str(e).replace(str(tg.get("token")), "<token>")[:160]
+        print(f"[telegram failed: {err}]", file=sys.stderr)
+        return False, err
+
+
+def telegram(cfg, text):
+    telegram_send(cfg, text)
+
+
+_log_seen = {}
+
+
+def log_once(tag, err, every=600, out=None):
+    """Print "[tag: err]" the first time; the same message again only every `every` seconds,
+    with how many times it repeated in between (1.6.5: a failing loop used to print the same
+    error every few seconds for hours)."""
+    msg = str(err)[:300]
+    key = (tag, msg)
+    now = time.time()
+    seen = _log_seen.get(key)
+    if seen and now - seen[0] < every:
+        seen[1] += 1
+        return False
+    rep = f" (repeated {seen[1]} times)" if seen and seen[1] else ""
+    _log_seen[key] = [now, 0]
+    if len(_log_seen) > 500:
+        for k in sorted(_log_seen, key=lambda k: _log_seen[k][0])[:250]:
+            _log_seen.pop(k, None)
+    print(f"[{tag}: {msg}]{rep}", file=out or sys.stderr, flush=True)
+    return True
 
 
 # ----------------------------------------------------------------------------- analysis

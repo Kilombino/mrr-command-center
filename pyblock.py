@@ -52,11 +52,27 @@ ADDRESS_RE = re.compile(r"^(bc1[02-9ac-hj-np-z]{11,87}|[13][1-9A-HJ-NP-Za-km-z]{
 ORDER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 WORKER_RE = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
 UNPAID_LABEL = "factura no pagada (caducó)"
+CANCELLED_LABEL = "cancelado por ti (sin pagar)"
 STATE_LABELS = {   # Spanish names shown on the dashboard and in notices
     "draft": "sin enviar", "pending_payment": "esperando pago", "paid": "pagado", "awaiting_review": "en revisión",
     "submitting": "arrancando", "active": "activo", "completed": "terminado", "expired": "caducado",
     "cancelled": "cancelado", "failed": "fallido", "not_found": "no encontrado",
 }
+
+
+_seen = {}
+
+
+def _log_once(tag, err, every=600):
+    """The same failure printed once per `every` seconds, not on every pass (1.6.5)."""
+    key = (tag, str(err)[:300])
+    now = time.time()
+    if now - _seen.get(key, 0) < every:
+        return
+    _seen[key] = now
+    if len(_seen) > 300:
+        _seen.clear()
+    print(f"[{tag}: {key[1]}]", flush=True)
 
 
 class OrderError(Exception):
@@ -491,10 +507,13 @@ def address_matches(pattern, address):
 
 def is_unpaid(rec):
     """An order whose invoice ran out without being paid (PyBLØCK calls that 'expired'
-    too): nothing was ever delivered, so it is not a rental that ended."""
+    too), or that you cancelled before paying (1.6.5): nothing was ever delivered, so it is
+    not a rental that ended."""
+    paid = (rec.get("notified") or {}).get("paid") or rec.get("started_at") or (rec.get("percent_done") or 0) > 0
+    if rec.get("cancelled_at") and rec.get("status") in (None, "draft", "pending_payment", "expired", "cancelled"):
+        return not paid
     if rec.get("status") != "expired":
         return False
-    paid = (rec.get("notified") or {}).get("paid") or rec.get("started_at") or (rec.get("percent_done") or 0) > 0
     return not paid
 
 
@@ -997,7 +1016,7 @@ class PyBlock:
                     try:
                         self.on_finish(rec)
                     except Exception as e:
-                        print(f"[pyblock history failed: {e}]", flush=True)
+                        _log_once("pyblock history failed", e)
 
     def poll_all(self):
         with self.lock:
@@ -1007,6 +1026,11 @@ class PyBlock:
                     or now - o.get("created", now) < DRAFT_MAX_AGE]
             if len(keep) != len(self.state["orders"]):
                 self.state["orders"] = keep
+                self._save()
+            # cancelled in the panel and its invoice expired unpaid: off the list (1.6.5)
+            gone = [o for o in self.state["orders"] if o.get("cancelled_at") and o.get("status") in FINAL and is_unpaid(o)]
+            if gone:
+                self.state["orders"] = [o for o in self.state["orders"] if o not in gone]
                 self._save()
             todo = [o for o in self.state["orders"] if (o.get("order_id") or o.get("mid")) and o.get("status") not in FINAL]
         for o in todo:
@@ -1018,15 +1042,44 @@ class PyBlock:
                 self.poll_all()
                 self.packages()
             except Exception as e:   # never let a bad answer kill the thread
-                print(f"[pyblock poll failed: {e}]", flush=True)
+                _log_once("pyblock poll failed", e)
             time.sleep(every)
+
+    def cancel(self, ref):
+        """1.6.5: give up an order whose invoice is not paid (picked by mistake). PyBLØCK's API has
+        no cancel: its invoice expires by itself in a few minutes and the machines are freed then.
+        Here the order stops showing as pending and leaves the list when the invoice expires; it is
+        still read until then, so a payment made anyway is not missed (it becomes live)."""
+        with self.lock:
+            rec = self._find(ref=ref)
+            if not rec:
+                raise OrderError("no existe ese pedido")
+            if rec.get("market") or rec.get("external"):
+                raise OrderError("este pedido se hizo fuera del panel: usa Quitar")
+            if rec.get("status") not in (None, "draft", "pending_payment"):
+                raise OrderError("ya no está esperando pago: no se puede cancelar")
+            if (rec.get("payment") or {}).get("xbt_seen"):
+                raise OrderError("PyBLØCK ya ha visto el pago en la cadena: espera a que se confirme")
+            if not rec.get("order_id"):
+                self.state["orders"].remove(rec)       # never reached PyBLØCK: nothing to wait for
+                self._save()
+                return None
+            rec["cancelled_at"] = time.time()
+            self._save()
+        try:
+            self.notify(self.cfg_fn(), f"✖ PyBLØCK: pedido cancelado en el panel sin pagar — {self.display_name(rec)}"
+                                       f" · {rec['th']:g} TH/s × {rec['hours']:g} h. Su factura caduca sola; no la pagues.")
+        except Exception:
+            pass
+        return self.public(rec)
 
     def forget(self, ref):
         with self.lock:
             rec = self._find(ref=ref)
             if not rec:
                 raise OrderError("no existe")
-            if rec.get("order_id") and rec.get("status") not in FINAL and not rec.get("external"):
+            if rec.get("order_id") and rec.get("status") not in FINAL and not rec.get("external") \
+                    and not rec.get("cancelled_at"):
                 raise OrderError("solo se pueden quitar pedidos terminados o sin enviar")
             self.state["orders"].remove(rec)
             self._save()
@@ -1047,6 +1100,11 @@ class PyBlock:
         }[kind]
         if kind == "ended" and is_unpaid(rec):
             text = f"⌛ PyBLØCK: la factura caducó sin pagar — {what}"
+            if rec.get("cancelled_at"):        # already told when cancelled
+                rec["notified"][kind] = time.time()
+                with self.lock:
+                    self._save()
+                return
         rec["notified"][kind] = time.time()
         with self.lock:
             self._save()
@@ -1114,7 +1172,8 @@ class PyBlock:
         out["status_label"] = STATE_LABELS.get(rec.get("status"), rec.get("status"))
         out["unpaid"] = is_unpaid(rec)
         if out["unpaid"]:
-            out["status_label"] = UNPAID_LABEL
+            out["status_label"] = CANCELLED_LABEL if rec.get("cancelled_at") else UNPAID_LABEL
+        out["cancelled"] = bool(rec.get("cancelled_at")) and out["unpaid"]
         out["external"] = bool(rec.get("external"))
         out["market"] = bool(rec.get("market"))
         out["name"] = self.display_name(rec)
@@ -1133,7 +1192,8 @@ class PyBlock:
             out["address_workers"] = sorted({c.get("worker") or "(sin worker)" for c in aw})
         else:
             out["gateway_th"] = self.gateway_th(rec.get("worker"))
-        if rec.get("status") in (None, "draft", "pending_payment") or (rec.get("payment") or {}).get("still_payable"):
+        if (rec.get("status") in (None, "draft", "pending_payment") or (rec.get("payment") or {}).get("still_payable")) \
+                and not out["cancelled"]:
             out["payment"] = rec.get("payment")
         ends = rec.get("ends_at")
         if ends and rec.get("status") in PAID:
@@ -1174,7 +1234,7 @@ class PyBlock:
                         o["analysis"]["approx"] = True
                 except Exception as e:
                     o["analysis"] = None
-                    print(f"[pyblock analyse failed: {e}]", flush=True)
+                    _log_once("pyblock analyse failed", e)
         live = [o for o in orders if o["live"]]
         return {
             "enabled": bool(p.get("enabled", True)), "error": err, "catalog": cat,

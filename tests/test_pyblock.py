@@ -170,6 +170,10 @@ class Mock(BaseHTTPRequestHandler):
         if self.path.endswith("/rentals/orders/" + FAKE_ID):
             o = load("pyblock_order_active.json")
             o["order"]["status"] = Mock.status
+            if Mock.status == "expired":         # an invoice that ran out: nothing delivered
+                for k in list(o["order"]):
+                    if k in ("started_at", "percent_done", "live_ths", "delivered_ths"):
+                        o["order"][k] = None
             return self._send(200, o)
         if self.path.endswith("/rentals/orders/" + EXT_ID):
             return self._send(200, {"ok": True, "order_id": EXT_ID, "status": Mock.ext_status, "hashrate_ths": 16.1,
@@ -284,6 +288,51 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(calls[-1], (rec["worker"], 200000.0 - 24 * 3600, 200000.0, 36))
         self.assertEqual(v["analysis"]["verdict"], "ok")
         self.assertAlmostEqual(view["totals"]["delivered_th"], 15.5)
+
+    def test_cancel_unpaid(self):
+        """1.6.5: an order picked by mistake can be cancelled while its invoice is unpaid."""
+        o = self.p.create("p18x24", 1, "ln", "nonce-cancel-0000001")
+        pub = self.p.cancel(o["ref"])
+        self.assertTrue(pub["unpaid"] and pub["cancelled"])
+        self.assertEqual(pub["status_label"], pyblock.CANCELLED_LABEL)
+        self.assertNotIn("payment", pub)                               # no invoice offered any more
+        self.assertIn("cancelado en el panel", self.notices[-1])
+        self.assertNotIn(FAKE_ID, self.notices[-1])
+        # still followed until the invoice expires: a payment made anyway is not missed
+        rec = self.p._find(ref=o["ref"])
+        Mock.status = "active"
+        rec["checked"] = 0
+        self.p.refresh(rec, force=True)
+        self.assertFalse(self.p.public(rec)["unpaid"])
+        self.assertTrue(self.p.public(rec)["live"])
+        with self.assertRaises(pyblock.OrderError):
+            self.p.cancel(o["ref"])                                     # paid: no cancel
+
+    def test_cancelled_leaves_when_expired(self):
+        o = self.p.create("p18x24", 1, "ln", "nonce-cancel-0000002")
+        self.p.cancel(o["ref"])
+        n = len(self.notices)
+        Mock.status = "expired"
+        rec = self.p._find(ref=o["ref"])
+        rec["checked"] = 0
+        self.p.refresh(rec, force=True)
+        self.assertEqual(len(self.notices), n)                         # told once, when cancelled
+        self.p.poll_all()
+        self.assertIsNone(self.p._find(ref=o["ref"]))                  # off the list
+
+    def test_cancel_refusals_and_forget(self):
+        o = self.p.create("p18x24", 1, "ln", "nonce-cancel-0000003")
+        rec = self.p._find(ref=o["ref"])
+        rec["payment"]["xbt_seen"] = True
+        with self.assertRaises(pyblock.OrderError):
+            self.p.cancel(o["ref"])                                     # on-chain payment already seen
+        rec["payment"]["xbt_seen"] = False
+        with self.assertRaises(pyblock.OrderError):
+            self.p.forget(o["ref"])                                     # pending and not cancelled: no
+        self.p.cancel(o["ref"])
+        self.p.forget(o["ref"])                                         # cancelled: can be removed now
+        with self.assertRaises(pyblock.OrderError):
+            self.p.cancel("nope")
 
     def test_gateway_refused(self):
         Mock.mode = "gateway"

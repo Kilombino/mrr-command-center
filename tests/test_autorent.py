@@ -1,0 +1,247 @@
+"""Automatic rentals (1.6.5): filters, limits and the safety fences. MRR is always mocked:
+nothing here talks to MRR or spends anything.
+
+Run: python3 -m unittest discover -s tests
+"""
+import json
+import os
+import stat
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import autorent  # noqa: E402
+import dashboard  # noqa: E402
+import mrr_bot  # noqa: E402
+
+CTX = {"currency": "BTC", "fee_rate": 0.03, "unit": "Spamsuits", "units": mrr_bot.UNIT}
+
+
+def rig(rid, sat_th_day, th=10.0, rpi=95, region="eu", minh=2, maxh=24, perf30=1.0, status="available",
+        online=True):
+    """A rig as MRR's /rig listing gives it (BTC per TH per day; "hour" = BTC per hour, no fee)."""
+    per_day = sat_th_day / 1e8
+    return {"id": rid, "name": f"rig {rid}", "online": online, "status": {"status": status}, "region": region,
+            "rpi": rpi, "minhours": minh, "maxhours": maxh,
+            "price": {"type": "th", "BTC": {"price": f"{per_day:.12f}", "hour": f"{per_day * th / 24:.12f}",
+                                            "enabled": True}},
+            "hashrate": {"advertised": {"hash": th, "type": "th"},
+                         "last_30min": {"hash": th * perf30, "type": "th"}}}
+
+
+def S(**kw):
+    s = dict(autorent.DEFAULTS, price_max=3000, hours_max=6, daily_budget=100000, max_per_rental=20000)
+    s.update(kw)
+    return s
+
+
+class Evaluate(unittest.TestCase):
+    def test_price_then_rpi_and_ranges(self):
+        rigs = [rig(1, 2900, rpi=80), rig(2, 2500, rpi=90), rig(3, 2500, rpi=99), rig(4, 3500), rig(5, 2000, region="us")]
+        ev = autorent.evaluate(S(max_concurrent=5, regions=["eu"]), rigs, CTX)
+        self.assertEqual([i["id"] for i in ev["plan"]], ["3", "2", "1"])     # cheapest first, then best RPI
+        why = {x["id"]: x["why"] for x in ev["skipped"]}
+        self.assertEqual(why["4"], "caro")
+        self.assertNotIn("5", why)                                          # other region: not even listed
+
+    def test_every_filter(self):
+        base = dict(max_concurrent=10)
+        cases = [
+            (rig(1, 2000, th=1), dict(th_min=5), "pocos TH/s"),
+            (rig(1, 2000, th=90), dict(th_max=50), "demasiados TH/s"),
+            (rig(1, 2000, rpi=60), dict(rpi_min=80), "RPI 60"),
+            (rig(1, 2000, rpi="new"), {}, "rig nuevo (sin RPI)"),
+            (rig(1, 2000, perf30=0.5), dict(perf30_min_pct=90), "perf 30 min baja"),
+            (rig(1, 1000), dict(price_min=1500), "por debajo del precio mínimo"),
+            (rig(1, 2900, th=100), dict(hour_max=10000), "caro por hora"),
+            (rig(1, 2000, minh=12), dict(hours_max=6), "las horas no encajan"),
+        ]
+        for r, kw, why in cases:
+            ev = autorent.evaluate(S(**base, **kw), [r], CTX)
+            self.assertEqual(ev["plan"], [], kw)
+            self.assertEqual(ev["skipped"][0]["why"], why, kw)
+        ev = autorent.evaluate(S(allow_new=True), [rig(1, 2000, rpi="new")], CTX)
+        self.assertEqual(len(ev["plan"]), 1)
+
+    def test_hours_cut_to_the_max_per_rental(self):
+        # 2400 sats/TH/day x 10 TH = 1000 sats/h + 3 % = 1030/h; cap 4000 -> 3.75 h (quarter hours)
+        ev = autorent.evaluate(S(max_per_rental=4000, hours_max=6), [rig(1, 2400)], CTX)
+        self.assertEqual(ev["plan"][0]["hours"], 3.75)
+        self.assertLessEqual(ev["plan"][0]["cost"], 4000)
+        ev = autorent.evaluate(S(max_per_rental=1500, hours_max=6), [rig(1, 2400, minh=2)], CTX)
+        self.assertEqual(ev["skipped"][0]["why"], "no cabe en el máximo por alquiler")
+
+    def test_budget_slots_busy_black(self):
+        rigs = [rig(i, 2000 + i) for i in range(1, 6)]
+        ev = autorent.evaluate(S(max_concurrent=3), rigs, CTX, busy={"1"}, black={"2"}, running=1)
+        self.assertEqual([i["id"] for i in ev["plan"]], ["3", "4"])           # 3 at once, 1 running
+        why = {x["id"]: x["why"] for x in ev["skipped"]}
+        self.assertEqual((why["1"], why["2"]), ("ya lo tienes alquilado", "lista negra"))
+        one = autorent.evaluate(S(max_concurrent=5), rigs, CTX)["plan"][0]["cost"]
+        ev = autorent.evaluate(S(max_concurrent=5, daily_budget=100000), rigs, CTX, spent=100000 - one * 1.5)
+        self.assertEqual(len(ev["plan"]), 1)                                # only one more fits today
+
+    def test_24h_filters_use_the_graph(self):
+        g = {"1": {"th": [10, 10, 2, 10]}, "2": {"th": [9.8, 9.9, 10, 10]}, "3": {"th": [6, 6, 6, 6]}}
+        rigs = [rig(1, 2000), rig(2, 2100), rig(3, 2200)]
+        ev = autorent.evaluate(S(max_concurrent=5, last24_min_pct=50, perf24_min_pct=80), rigs, CTX,
+                               graph=lambda rid: g[rid])
+        self.assertEqual([i["id"] for i in ev["plan"]], ["2"])
+        why = {x["id"]: x["why"] for x in ev["skipped"]}
+        self.assertEqual((why["1"], why["3"]), ("bajó en las últimas 24 h", "perf 24 h baja"))
+
+    def test_ready_and_clean(self):
+        self.assertEqual(autorent.check_ready(dict(autorent.DEFAULTS)), "falta el precio máximo por TH/día")
+        self.assertEqual(autorent.check_ready(S()), "")
+        self.assertEqual(autorent.check_ready(S(max_per_rental=200000)),
+                         "el máximo por alquiler es mayor que el presupuesto diario")
+        c = autorent.clean({"regions": "eu, us-east eu", "price_max": "2500", "enabled": "on", "max_concurrent": "2",
+                            "bogus": 1})
+        self.assertEqual((c["regions"], c["price_max"], c["enabled"], c["max_concurrent"]), (["eu", "us-east"], 2500.0, True, 2))
+        for bad in ({"price_max": -1}, {"max_concurrent": 0}, {"th_min": 10, "th_max": 5}, {"hours_max": "x"}):
+            with self.assertRaises(ValueError):
+                autorent.clean(bad)
+
+
+class Runner(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.s = S(enabled=True, simulate=False, max_concurrent=2)
+        self.market = [rig(1, 2000), rig(2, 2100), rig(3, 2200)]
+        self.rented, self.notices, self.offs = [], [], []
+        self.ro = False
+        self.rent_fn = self.ok_rent
+        self.t = [1_000_000.0]
+
+    def ok_rent(self, rid, hours, max_cost):
+        self.rented.append((rid, hours, max_cost))
+        return {"rental": {"id": 9000 + len(self.rented)}, "worker": f"mrr{9000 + len(self.rented)}"}
+
+    def make(self):
+        return autorent.AutoRent(os.path.join(self.d, "autorent.json"), lambda: self.s, lambda: (self.market, None),
+                                 lambda: set(), lambda: [], lambda: CTX, None,
+                                 lambda *a: self.rent_fn(*a), self.notices.append, read_only=lambda: self.ro,
+                                 switch_off=self.offs.append, precheck_error=dashboard.PrecheckError,
+                                 log=lambda m: None, clock=lambda: self.t[0])
+
+    def test_off_by_default_and_simulate_never_rents(self):
+        self.s = S()                                              # defaults: off, simulate
+        a = self.make()
+        self.assertEqual(a.check(), {"skipped": "apagado"})
+        self.s = S(enabled=True)                                  # on, but simulating
+        r = a.check()
+        self.assertEqual((r["mode"], len(r["plan"]), self.rented), ("sim", 1, []))
+        self.assertEqual(a.check(force_simulate=True)["mode"], "sim")
+        self.s = S(enabled=True, simulate=False)
+        self.assertEqual(a.check(force_simulate=True)["mode"], "sim")       # the button never rents
+        self.assertEqual(self.rented, [])
+        self.assertEqual([e["mode"] for e in a.state["log"]], ["sim"])     # logged once, not on every pass
+
+    def test_real_rents_notifies_and_logs(self):
+        a = self.make()
+        r = a.check()
+        self.assertEqual(r["rented"], ["1", "2"])
+        self.assertEqual([x[0] for x in self.rented], ["1", "2"])
+        self.assertEqual(len(self.notices), 2)
+        self.assertIn("Alquiler automático: rig 1", self.notices[0])
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.d, "autorent.json")).st_mode), 0o600)
+        # max_cost passed to the rent = the planned cost (in the coin), fee included
+        self.assertAlmostEqual(self.rented[0][2] * 1e8, r["plan"][0]["cost"], delta=1)
+        # the next pass: both still running, 2 at once -> nothing more
+        self.t[0] += 600
+        self.assertEqual(self.make().check()["rented"], [])
+        # after they end, it rents again, and never the same rig twice at the same time
+        self.t[0] += 7 * 3600
+        self.assertEqual(self.make().check()["rented"], ["1", "2"])
+
+    def test_daily_budget_rolls(self):
+        one = autorent.evaluate(self.s, self.market[:1], CTX)["plan"][0]["cost"]
+        self.s["daily_budget"] = self.s["max_per_rental"] = one * 1.2
+        self.s["max_concurrent"] = 5
+        a = self.make()
+        self.assertEqual(a.check()["rented"], ["1"])
+        self.t[0] += 7 * 3600                                     # ended, but the 24 h are not over
+        self.assertEqual(a.check()["rented"], [])
+        self.t[0] += 18 * 3600
+        self.assertEqual(a.check()["rented"], ["1"])
+
+    def test_not_ready_read_only_and_busy(self):
+        self.s["daily_budget"] = 0
+        self.assertEqual(self.make().check(), {"skipped": "falta el presupuesto diario"})
+        self.s["daily_budget"] = 100000
+        self.ro = True
+        self.assertEqual(self.make().check(), {"skipped": "panel de solo lectura"})
+        self.ro = False
+        a = self.make()
+        a.get_busy = lambda: {"1", "2", "3"}
+        self.assertEqual(a.check()["rented"], [])
+        a.get_busy = lambda: (_ for _ in ()).throw(RuntimeError("MRR down"))
+        with self.assertRaises(RuntimeError):
+            a.check()                                             # can't see your rentals: no rent
+        self.assertEqual(self.rented, [])
+
+    def test_precheck_is_not_spent_but_unknown_error_switches_off(self):
+        def refuse(rid, hours, max_cost):
+            raise dashboard.PrecheckError("the rig's price went up")
+        self.rent_fn = refuse
+        a = self.make()
+        self.assertEqual(a.check()["rented"], [])
+        self.assertEqual(a.spent_24h(), 0)
+        self.assertEqual(self.offs, [])
+
+        def boom(rid, hours, max_cost):
+            raise TimeoutError("read timed out")
+        self.rent_fn = boom
+        r = a.check()
+        self.assertIn("error", r)
+        self.assertEqual(len(self.offs), 1)                       # switched off...
+        self.assertIn("APAGADO", self.notices[-1])                # ...and told
+        self.assertGreater(a.spent_24h(), 0)                      # counted: it may exist
+        self.assertEqual(sum(1 for e in a.state["log"] if e.get("error") == "read timed out"), 1, "stops at the first")
+
+
+class DashboardSide(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.path = os.path.join(self.d, "config.json")
+        with open(self.path, "w") as f:
+            json.dump({"api_key": "k", "api_secret": "s"}, f)
+        p = mock.patch.object(mrr_bot, "CONFIG_PATH", self.path)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_real_needs_limits_and_confirmation(self):
+        dashboard.edit_autorent({"enabled": True})                # simulate (default): fine
+        with self.assertRaises(RuntimeError) as e:
+            dashboard.edit_autorent({"simulate": False})
+        self.assertIn("no se puede alquilar de verdad", str(e.exception))
+        lim = {"price_max": 2500, "hours_max": 4, "daily_budget": 50000, "max_per_rental": 10000}
+        with self.assertRaises(RuntimeError) as e:
+            dashboard.edit_autorent(dict(lim, simulate=False))
+        self.assertIn("confirmar", str(e.exception))
+        m = dashboard.edit_autorent(dict(lim, simulate=False, confirm=True))
+        self.assertTrue(m["enabled"] and not m["simulate"])
+        dashboard.edit_autorent({"price_max": 2400})              # already real: no new confirmation
+        with open(self.path) as f:
+            self.assertEqual(json.load(f)["autorent"]["price_max"], 2400.0)
+
+    def test_manual_rent_refuses_a_higher_price_before_renting(self):
+        api = mock.MagicMock()
+        api.call.return_value = rig(7, 2400)
+        api.balance.return_value = (1.0, 0)
+        c = dict(mrr_bot.load_config(), currency="BTC", fee_rate=0.03, max_hours=48, profile_id=1)
+        with mock.patch.object(dashboard, "mrr_api", return_value=api), mock.patch.object(dashboard, "cfg", return_value=c):
+            with self.assertRaises(dashboard.PrecheckError):
+                dashboard.manual_rent(7, 4, max_cost=0.000001, source="auto")
+            api.rent.assert_not_called()
+            api.call.return_value = rig(7, 2400, status="rented")
+            with self.assertRaises(dashboard.PrecheckError):
+                dashboard.manual_rent(7, 4, max_cost=1, source="auto")
+            api.rent.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

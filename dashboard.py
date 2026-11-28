@@ -30,6 +30,7 @@ import pyblock as pyb_mod  # noqa: E402
 import tickets as tickets_mod  # noqa: E402
 import p2hash as p2h_mod  # noqa: E402
 import alerts as alerts_mod  # noqa: E402
+import autorent as autorent_mod  # noqa: E402
 import gateways as gw_mod  # noqa: E402
 
 WWW = os.path.join(HERE, "www")
@@ -88,6 +89,7 @@ PYB_PREFIX = ["pyb"]
 P2H = [None]              # p2hash.P2Hash instance when enabled
 P2H_PREFIX = ["p2h"]
 ALERT = [None]            # alerts.PriceAlert (price alerts by Nostr DM)
+AUTORENT = [None]         # autorent.AutoRent (automatic rentals, 1.6.5)
 LOGIN_HTML = """<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MRR Command Center</title><link rel="icon" href="/favicon.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@500;600&family=JetBrains+Mono&display=swap">
@@ -486,7 +488,7 @@ def poll_gateway():
         try:
             AUDIT[0].record(data["clients"], GATEWAY_POLL)
         except Exception as e:
-            print(f"[audit record failed: {e}]", file=sys.stderr, flush=True)
+            mrr_bot.log_once("audit record failed", e)
     with lock:
         cache["gateway"] = {"at": time.time(), "data": data, "error": err}
         if data:
@@ -499,7 +501,7 @@ def poll_others(c, t):
     try:
         lst = gw_mod.extra(gw_mod.listing(c))
     except Exception as e:
-        print(f"[gateways listing failed: {e}]", file=sys.stderr, flush=True)
+        mrr_bot.log_once("gateways listing failed", e)
         return
     for g in lst:
         k = g["key"]
@@ -512,7 +514,7 @@ def poll_others(c, t):
             try:
                 AUDIT[0].record(audit_rows(data["clients"], k), GATEWAY_POLL)
             except Exception as e:
-                print(f"[audit record failed ({k}): {e}]", file=sys.stderr, flush=True)
+                mrr_bot.log_once(f"audit record failed ({k})", e)
         with lock:
             cache["gw"][k] = {"at": time.time(), "data": data, "error": err}
             if data:
@@ -532,7 +534,7 @@ def others_loop():
         try:
             poll_others(cfg(), int(time.time()))
         except Exception as e:      # never take the dashboard down
-            print(f"[other gateways failed: {e}]", file=sys.stderr, flush=True)
+            mrr_bot.log_once("other gateways failed", e)
         time.sleep(GATEWAY_POLL)
 
 
@@ -728,7 +730,7 @@ def mrr_overview(force=False):
             prices = rig_prices([r["rig_id"] for r in rentals], c)
         except Exception as e:    # the renewal price is a nicety: never lose the overview over it
             prices = dict(_rig_prices["data"])   # keep the last known ones (MRR limits to 100 calls/min)
-            print(f"[rig prices failed: {e}]", file=sys.stderr, flush=True)
+            mrr_bot.log_once("rig prices failed", e)
         for r in rentals:
             r["renew_sat_th_day"] = prices.get(str(r["rig_id"]))
         data = {"balance": {"confirmed": confirmed, "unconfirmed": unconfirmed, "currency": c["currency"]},
@@ -963,7 +965,7 @@ def rental_pools(rentals):
         try:
             return AUDIT[0].pools()
         except Exception as e:
-            print(f"[rental pools failed: {e}]", file=sys.stderr, flush=True)
+            mrr_bot.log_once("rental pools failed", e)
             return {}
     now = time.time()
     with lock:
@@ -982,7 +984,7 @@ def rental_pools(rentals):
             finally:
                 mrr_bot.save_state(api.state)
         except Exception as e:
-            print(f"[rental pools failed: {e}]", file=sys.stderr, flush=True)
+            mrr_bot.log_once("rental pools failed", e)
         with lock:
             _pool_cache.update(pc)
     return {k: (v[0], v[1]) for k, v in pc.items() if v[1]}
@@ -1044,7 +1046,7 @@ def profile_gateway(api, p, lst):
     try:
         host, port = profile_pool(api, p)
     except Exception as e:
-        print(f"[profile pool failed: {e}]", file=sys.stderr, flush=True)
+        mrr_bot.log_once("profile pool failed", e)
         return {"pool": "", "gw": None}
     if not port:
         return {"pool": "", "gw": None}
@@ -1096,26 +1098,43 @@ def set_rent_address(address):
     return address
 
 
-def manual_rent(rig_id, hours):
-    """Rent one rig for the given hours, only when the user presses Rent and confirms.
+class PrecheckError(RuntimeError):
+    """A rent refused before anything was sent to MRR (nothing rented, nothing spent)."""
+
+
+def manual_rent(rig_id, hours, max_cost=None, source="manual"):
+    """Rent one rig for the given hours: when the user presses Rent and confirms, or (1.6.5)
+    an automatic rental inside the user's limits (source="auto", max_cost in the coin).
 
     The rental mines to the pool profile, then its pool user is rewritten to
     <rent_address>.<worker_prefix><rental id>: a worker of its own (so the audit can
     tell it apart from the start) paying to the address fixed on the dashboard."""
     c = cfg()
+    if c.get("read_only"):
+        raise PrecheckError("read-only dashboard")
     api = mrr_api(c)
-    rig = api.call("GET", f"/rig/{int(rig_id)}")
+    try:
+        rig = api.call("GET", f"/rig/{int(rig_id)}")
+    except Exception as e:
+        raise PrecheckError(f"could not read the rig: {e}")
     rig = rig[0] if isinstance(rig, list) else rig
     p = rig["price"][c["currency"]]
     hours = float(hours)
     minh = max(float(rig.get("minhours") or 0), float(p.get("min_rental_length") or 0))
     maxh = float(rig.get("maxhours") or c["max_hours"])
     if not (minh <= hours <= maxh):
-        raise RuntimeError(f"hours must be between {minh} and {maxh} for this rig")
+        raise PrecheckError(f"hours must be between {minh} and {maxh} for this rig")
+    if source == "auto" and (rig.get("status") or {}).get("status") not in (None, "available"):
+        raise PrecheckError("the rig is no longer available")
     cost = float(p["hour"]) * hours * (1 + c["fee_rate"])
-    confirmed, _ = api.balance(c["currency"])
+    if max_cost is not None and cost > float(max_cost):
+        raise PrecheckError(f"the rig's price went up: {cost:.8f} > {float(max_cost):.8f} allowed")
+    try:
+        confirmed, _ = api.balance(c["currency"])
+    except Exception as e:
+        raise PrecheckError(f"could not read the balance: {e}")
     if cost > confirmed:
-        raise RuntimeError(f"insufficient confirmed balance: need {cost:.8f}, have {confirmed:.8f}")
+        raise PrecheckError(f"insufficient confirmed balance: need {cost:.8f}, have {confirmed:.8f}")
     res = api.rent(rig["id"], hours, c["profile_id"], c["currency"], rig["price"]["type"], float(p["price"]))
     rid = res.get("id")
     worker = address = None
@@ -1133,14 +1152,15 @@ def manual_rent(rig_id, hours):
         except Exception as e:   # the rental exists and mines to the profile either way
             note = f" (pool user not changed: {e})"
             worker = None
-    summary = (f"MANUAL RENT rig {rig['id']} \"{rig['name']}\" {rig['hashrate']['advertised']['nice']} for {hours:.2f} h"
+    summary = (f"{'AUTO' if source == 'auto' else 'MANUAL'} RENT rig {rig['id']} \"{rig['name']}\" {rig['hashrate']['advertised']['nice']} for {hours:.2f} h"
                f" -> rental {rid} paid {res.get('price', {}).get('paid')} ends {res.get('end')}"
                + (f", worker {worker} paying to {address}" if worker else "") + note)
     st = api.state
     st["actions"].append({"at": mrr_bot.now_utc().strftime("%Y-%m-%d %H:%M:%S UTC"), "ok": True, "summary": summary,
-                          "action": {"type": "manual_rent", "rig": rig["id"], "hours": hours}})
+                          "action": {"type": f"{source}_rent", "rig": rig["id"], "hours": hours}})
     mrr_bot.save_state(st)
-    mrr_bot.telegram(c, "✅ MRR dashboard: " + summary)
+    if source != "auto":            # the automatic rentals send their own notice
+        mrr_bot.telegram(c, "✅ MRR dashboard: " + summary)
     mrr_overview(force=True)
     return {"summary": summary, "rental": res, "worker": worker, "address": address}
 
@@ -1357,7 +1377,7 @@ def other_rentals():
                 g["window_s"] = int(span)
                 g["first_seen"] = first
             except Exception as e:
-                print(f"[other rentals measure failed: {e}]", file=sys.stderr, flush=True)
+                mrr_bot.log_once("other rentals measure failed", e)
         out.append(g)
     return sorted(out, key=lambda g: -(g["th_1h"] or g["th_now"]))
 
@@ -1443,7 +1463,7 @@ def ticket_loop():
                 if n:
                     print(f"[refunds] {n} history row(s) updated from MRR", file=sys.stderr, flush=True)
             except Exception as e:
-                print(f"[refunds failed: {e}]", file=sys.stderr, flush=True)
+                mrr_bot.log_once("refunds failed", e)
             c = cfg()
             data, _ = mrr_overview()
             rentals = (data or {}).get("rentals") or []
@@ -1457,7 +1477,7 @@ def ticket_loop():
                     "action": {"type": "autoticket", "rental": rid}} for rid in done)
                 mrr_bot.save_state(st)
         except Exception as e:     # never take the dashboard down
-            print(f"[autoticket failed: {e}]", file=sys.stderr, flush=True)
+            mrr_bot.log_once("autoticket failed", e)
 
 
 # ----------------------------------------------------------------------------- systemd
@@ -1560,8 +1580,107 @@ def edit_alerts(updates):
     return merged
 
 
+# ----------------------------------------------------------------------------- automatic rentals
+def autorent_settings():
+    return autorent_mod.settings(cfg())
+
+
+def autorent_busy():
+    """Rig ids of every MRR rental running now; raises when MRR's list can't be read (then no
+    automatic rental: it could rent a rig that is already ours)."""
+    data, err = mrr_overview()
+    if data is None or data.get("rentals") is None:
+        raise RuntimeError(f"no se pudo leer tus alquileres de MRR: {err}")
+    return {str(r.get("rig_id")) for r in data["rentals"] if not r.get("ended") and r.get("rig_id")}
+
+
+def autorent_notify(text):
+    c = cfg()
+    mrr_bot.telegram(c, text)
+    if ALERT[0]:
+        s = alert_settings()
+        if s["recipient_hex"]:
+            try:
+                ALERT[0].send(text, dict(s, telegram=False))
+            except Exception as e:      # noqa: BLE001
+                mrr_bot.log_once("autorent nostr notice failed", e)
+
+
+def autorent_market():
+    s = autorent_settings()
+    return market_rigs(max(60, int(s["interval_min"]) * 60 - 5))
+
+
+def autorent_regions():
+    rigs = _market_rigs.get("rigs") or []
+    return sorted({str(r.get("region")) for r in rigs if r.get("region")})
+
+
+def edit_autorent(updates):
+    """Save the automatic-rental settings (validated). Turning on renting for real (switch on and
+    simulate off) needs the limits and "confirm": true (the dashboard asks first)."""
+    try:
+        clean = autorent_mod.clean(updates)
+    except ValueError as e:
+        raise RuntimeError(str(e))
+    with open(mrr_bot.CONFIG_PATH) as f:
+        raw = json.load(f)
+    before = autorent_mod.settings(raw)
+    ar = dict(raw.get("autorent") or {})
+    ar.update(clean)
+    merged = autorent_mod.settings({"autorent": ar})
+    real_before = before["enabled"] and not before["simulate"]
+    if merged["enabled"] and not merged["simulate"]:
+        why = autorent_mod.check_ready(merged)
+        if why:
+            raise RuntimeError(f"no se puede alquilar de verdad: {why}")
+        if not real_before and updates.get("confirm") is not True:
+            raise RuntimeError("hace falta confirmar antes de alquilar de verdad")
+    write_config_key("autorent", ar)
+    if merged["enabled"] != before["enabled"] or merged["simulate"] != before["simulate"]:
+        print(f"[autorent] now {'on' if merged['enabled'] else 'off'}"
+              f"{' (simulate)' if merged['simulate'] else ' (REAL)'}", file=sys.stderr, flush=True)
+    return merged
+
+
+def autorent_view():
+    v = AUTORENT[0].view()
+    v.update(regions_seen=autorent_regions(), unit=cfg().get("unit_label") or "sats")
+    return v
+
+
+TG_TOKEN_RE = re.compile(r"^[0-9]{5,12}:[A-Za-z0-9_-]{30,64}$")
+TG_CHAT_RE = re.compile(r"^(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})$")
+
+
+def set_telegram(token, chat_id):
+    """The Telegram bot that gets the notices (1.6.5: settable from the alerts card). An empty
+    token keeps the saved one; both empty remove it. The token is never shown back."""
+    token, chat_id = str(token or "").strip(), str(chat_id or "").strip()
+    with open(mrr_bot.CONFIG_PATH) as f:
+        old = (json.load(f).get("telegram") or {})
+    if not token and not chat_id:
+        write_config_key("telegram", {"token": "", "chat_id": ""})
+        return False
+    if token and not TG_TOKEN_RE.match(token):
+        raise RuntimeError("ese token no parece de un bot de Telegram (número:letras, lo da @BotFather)")
+    if not TG_CHAT_RE.match(chat_id):
+        raise RuntimeError("el chat id es un número (puede empezar por -) o @canal")
+    token = token or old.get("token") or ""
+    if not token:
+        raise RuntimeError("falta el token del bot")
+    write_config_key("telegram", {"token": token, "chat_id": chat_id})
+    return True
+
+
+def telegram_view(c=None):
+    tg = (c or cfg()).get("telegram") or {}
+    cid = str(tg.get("chat_id") or "")
+    return {"configured": bool(tg.get("token") and cid), "chat_id": cid}
+
+
 class Handler(BaseHTTPRequestHandler):
-    server_version = "mrr-dashboard/1.6.4"
+    server_version = "mrr-dashboard/1.6.5"
 
     def log_message(self, fmt, *args):
         if "/api/" not in (args[0] if args else ""):
@@ -1698,10 +1817,14 @@ class Handler(BaseHTTPRequestHandler):
                     t = tagged.get(str(r["id"])) or {}
                     r["pool"], r["gw"] = t.get("pool", ""), t.get("gw")
                 return self._json(dict(v, enabled=True, mrr_error=mrr_err))
+            if url.path == "/api/autorent":
+                if not AUTORENT[0] or c_ro():
+                    return self._json({"enabled": False})
+                return self._json(dict(autorent_view(), enabled=True))
             if url.path == "/api/alerts":
                 if not ALERT[0] or c_ro():
                     return self._json({"enabled": False})
-                return self._json(dict(ALERT[0].view(), enabled=True))
+                return self._json(dict(ALERT[0].view(), enabled=True, telegram=telegram_view()))
             if url.path == "/api/market":
                 b = q.get("budget", [None])[0]
                 return self._json(market_view(float(b) if b else None))
@@ -1772,9 +1895,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "error": "tu clave API de MRR tiene Rent en "
                                    + perms.get("rent", "no") + ": vincula una con Rent: Yes para alquilar o extender desde aquí"}, 403)
             if c.get("read_only") and (self.path in ("/api/bot", "/api/config", "/api/rent", "/api/rent-address",
-                                                     "/api/pyblock/order", "/api/pyblock/gateways", "/api/gateways", "/api/tickets/settings", "/api/own-workers",
+                                                     "/api/pyblock/order", "/api/pyblock/cancel", "/api/pyblock/gateways", "/api/gateways", "/api/tickets/settings", "/api/own-workers",
                                                      "/api/tickets/mark")
-                                     or self.path.startswith(("/api/p2hash/", "/api/alerts")) or (
+                                     or self.path.startswith(("/api/p2hash/", "/api/alerts", "/api/autorent")) or (
                     self.path == "/api/extend" and not body.get("quote_only"))):
                 return self._json({"ok": False, "error": "read-only dashboard (read_only in config.json)"}, 403)
             if not c.get("bot_ui") and self.path in ("/api/bot", "/api/config"):
@@ -1785,22 +1908,40 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     if self.path == "/api/alerts":
                         edit_alerts(body)
+                    elif self.path == "/api/alerts/telegram":
+                        set_telegram(body.get("token"), body.get("chat_id"))
                     elif self.path == "/api/alerts/test":
-                        if not alert_settings()["recipient_hex"]:
-                            raise RuntimeError("primero guarda tu npub")
+                        s_ = alert_settings()
+                        if not s_["recipient_hex"] and not (s_["telegram"] and s_["telegram_ok"]):
+                            raise RuntimeError("primero guarda tu npub o marca Telegram con el bot configurado")
                         out = ALERT[0].test()
                         if not out["ok"]:
-                            return self._json({"ok": False, "error": "ningún relay aceptó el mensaje",
-                                               "relays": out["relays"]}, 502)
+                            why = "ningún relay aceptó el mensaje" if out["relays"] else "no se pudo enviar"
+                            if out.get("telegram") and not out["telegram"]["ok"]:
+                                why += " (Telegram: " + out["telegram"]["msg"] + ")"
+                            return self._json({"ok": False, "error": why, "relays": out["relays"]}, 502)
                     elif self.path == "/api/alerts/regenerate":
                         ALERT[0].regenerate()
                     elif self.path == "/api/alerts/check":
-                        return self._json(dict(ok=True, result=ALERT[0].check(), **ALERT[0].view()))
+                        return self._json(dict(ok=True, result=ALERT[0].check(), telegram=telegram_view(), **ALERT[0].view()))
                     else:
                         return self._json({"error": "not found"}, 404)
                 except (RuntimeError, ValueError) as e:
                     return self._json({"ok": False, "error": str(e)}, 400)
-                return self._json(dict(ok=True, **ALERT[0].view()))
+                return self._json(dict(ok=True, telegram=telegram_view(), **ALERT[0].view()))
+            if self.path.startswith("/api/autorent"):
+                if not AUTORENT[0]:
+                    return self._json({"ok": False, "error": "automatic rentals are off here"}, 400)
+                try:
+                    if self.path == "/api/autorent":
+                        edit_autorent(body)
+                    elif self.path == "/api/autorent/simulate":
+                        return self._json(dict(ok=True, result=AUTORENT[0].check(force_simulate=True), **autorent_view()))
+                    else:
+                        return self._json({"error": "not found"}, 404)
+                except (RuntimeError, ValueError) as e:
+                    return self._json({"ok": False, "error": str(e)}, 400)
+                return self._json(dict(ok=True, **autorent_view()))
             if self.path == "/api/favorite":
                 if not AUDIT[0]:
                     return self._json({"error": "audit is off"}, 400)
@@ -1877,6 +2018,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json(dict(ok=True, **edit_pyblock_gateways(
                             str(body.get("action") or ""), str(body.get("gateway") or ""), str(body.get("name") or ""),
                             api_of(body))))
+                    if self.path == "/api/pyblock/cancel":
+                        return self._json({"ok": True, "order": PYB[0].cancel(str(body.get("ref") or ""))})
                     if self.path == "/api/pyblock/forget":
                         PYB[0].forget(str(body.get("ref") or ""))
                         return self._json({"ok": True})
@@ -1931,7 +2074,55 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": str(e)}, 500)
 
 
+# A client that goes away before its answer is written (a closed tab, a cancelled sparkline
+# request) is normal: no traceback for it (1.6.5).
+QUIET_NET_ERRORS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], QUIET_NET_ERRORS):
+            return
+        super().handle_error(request, client_address)
+
+
+_INSTANCE = [None]
+
+
+def single_instance(path, wait=90, sleep=1.0):
+    """Hold an exclusive lock on `path` for the life of the process (1.6.5): two dashboards on
+    the same data (a platform restarting the app while the old process still runs) would
+    share audit.db and the state files. Waits up to `wait` s for the other one to go, then
+    gives up with an error."""
+    import fcntl
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    f = open(path, "a+")
+    t0, told = time.time(), False
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except (BlockingIOError, PermissionError):
+            if time.time() - t0 >= wait:
+                f.close()
+                raise SystemExit(f"[startup] another MRR Command Center is still running on {os.path.dirname(path)}"
+                                 f" (lock {path}); not starting a second one")
+            if not told:
+                print(f"[startup] another MRR Command Center holds {path}; waiting for it to stop", file=sys.stderr, flush=True)
+                told = True
+            time.sleep(sleep)
+    f.seek(0)
+    f.truncate()
+    f.write(f"{os.getpid()}\n")
+    f.flush()
+    _INSTANCE[0] = f
+    return f
+
+
 def main():
+    single_instance(os.path.join(os.path.dirname(mrr_bot.CONFIG_PATH), ".dashboard.lock"))
     raw = ensure_dashboard_config()
     load_history()
     c = cfg()
@@ -1961,12 +2152,20 @@ def main():
     if not c.get("read_only"):
         # next to config.json (MRR_DATA_DIR in the packaged app), so updates keep the key
         ALERT[0] = alerts_mod.PriceAlert(alert_settings, alert_market, alert_lists, alert_ctx,
-                                         path=os.path.join(os.path.dirname(mrr_bot.CONFIG_PATH), "price_alert.json"))
+                                         path=os.path.join(os.path.dirname(mrr_bot.CONFIG_PATH), "price_alert.json"),
+                                         telegram=lambda text: mrr_bot.telegram_send(cfg(), text))
         threading.Thread(target=ALERT[0].loop, daemon=True, name="price alerts").start()
+        AUTORENT[0] = autorent_mod.AutoRent(
+            os.path.join(os.path.dirname(mrr_bot.CONFIG_PATH), "autorent.json"), autorent_settings, autorent_market,
+            autorent_busy, lambda: alert_lists()[1], alert_ctx, lambda rid: rig_graph(rid, 24, 48),
+            lambda rid, hours, max_cost: manual_rent(rid, hours, max_cost=max_cost, source="auto"), autorent_notify,
+            read_only=c_ro, switch_off=lambda why: write_config_key("autorent.enabled", False),
+            precheck_error=PrecheckError)
+        threading.Thread(target=AUTORENT[0].loop, daemon=True, name="automatic rentals").start()
     if AUDIT[0]:
         threading.Thread(target=ticket_loop, daemon=True).start()
     port = int(c.get("dashboard_port") or raw.get("dashboard_port") or 7160)
-    srv = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    srv = Server(("0.0.0.0", port), Handler)
     print(f"MRR Command Center on http://0.0.0.0:{port}/ (user: any, password in config.json)", flush=True)
     try:
         srv.serve_forever()

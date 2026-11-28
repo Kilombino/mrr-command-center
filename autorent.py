@@ -1,0 +1,403 @@
+"""Automatic rentals on MRR (1.6.5): rent the rigs of the market that fall inside YOUR ranges.
+
+This spends real money, so it is fenced in:
+
+  * Master switch OFF by default, and a "simulate" mode (on by default) that only shows
+    what it would rent. Renting for real needs the switch on, simulate off, and the three
+    limits set: daily budget, maximum per rental and price ceiling (and hours).
+  * Daily budget over a rolling 24 h, maximum per rental (the hours are cut to fit it, or
+    the rig is skipped), maximum number of automatic rentals running at once.
+  * Never in a read-only dashboard; never a rig on the blacklist; never a rig you already
+    have rented (by hand or automatically).
+  * The rent itself is the manual one of the dashboard (same worker name address.mrr<id>,
+    same payout address, same balance check), which re-reads the rig's price just before
+    renting and refuses if it no longer fits the maximum per rental.
+  * A notice (Telegram and/or Nostr DM, as the price alerts) for every automatic rental,
+    and a log of them in autorent.json. An error after the rent was sent (timeout, an
+    unexpected answer) switches the automatic rentals off and tells you.
+
+Prices are in the dashboard's unit (sats of MRR's coin): per TH per day as the market
+column (MRR's price, without its fee) and per hour with the fee, like the market table.
+
+Settings: "autorent" in config.json (edited from the dashboard). State: autorent.json.
+"""
+import json
+import os
+import threading
+import time
+
+DEFAULTS = {
+    "enabled": False,         # master switch
+    "simulate": True,         # dry run: show what it would rent, rent nothing
+    "regions": [],            # MRR region codes; empty = any
+    "th_min": 0.0, "th_max": 0.0,              # advertised TH/s (0 = no limit)
+    "last24_min_pct": 0.0,    # worst stretch of the last 24 h (MRR's graph) vs advertised, %
+    "rpi_min": 0.0,
+    "allow_new": False,       # rigs with no RPI yet
+    "perf24_min_pct": 0.0,    # average of the last 24 h vs advertised, %
+    "perf30_min_pct": 0.0,    # last 30 min vs advertised, %
+    "price_min": 0.0, "price_max": 0.0,        # unit/TH/day (MRR's price, as the market column)
+    "hour_max": 0.0,          # unit per hour, MRR's fee included (as the market column)
+    "hours_min": 0.0, "hours_max": 0.0,        # how long to rent
+    "daily_budget": 0.0,      # unit, rolling 24 h
+    "max_per_rental": 0.0,    # unit, fee included
+    "max_concurrent": 1,
+    "interval_min": 5,
+}
+NUMS = ("th_min", "th_max", "last24_min_pct", "rpi_min", "perf24_min_pct", "perf30_min_pct", "price_min",
+        "price_max", "hour_max", "hours_min", "hours_max", "daily_budget", "max_per_rental")
+GRAPH_LOOKUPS = 8            # MRR graph calls per pass at most (only when a 24 h filter is set)
+SIM_REPEAT_S = 6 * 3600      # a simulated pick of the same rig is logged again only after this
+LOG_MAX = 300
+
+
+def settings(raw_cfg):
+    s = dict(DEFAULTS)
+    s.update({k: v for k, v in ((raw_cfg or {}).get("autorent") or {}).items() if k in DEFAULTS})
+    return s
+
+
+def _num(v, name, lo=0.0, hi=None):
+    try:
+        x = float(v if v not in ("", None) else 0)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name}: no es un número")
+    if x != x or x < lo or (hi is not None and x > hi):
+        raise ValueError(f"{name}: fuera de rango")
+    return x
+
+
+def _bool(v):
+    return v.strip().lower() in ("1", "true", "yes", "on", "sí", "si") if isinstance(v, str) else bool(v)
+
+
+def clean(updates):
+    """Validated settings from the dashboard (only the keys given). ValueError with the reason."""
+    out = {}
+    for k, v in (updates or {}).items():
+        if k not in DEFAULTS:
+            continue
+        if k in ("enabled", "simulate", "allow_new"):
+            out[k] = _bool(v)
+        elif k == "regions":
+            items = v if isinstance(v, list) else str(v or "").replace(",", " ").split()
+            regs = []
+            for r in (str(x).strip() for x in items):
+                if r and len(r) <= 40 and r not in regs:
+                    regs.append(r)
+            out[k] = regs[:40]
+        elif k in ("last24_min_pct", "perf24_min_pct", "perf30_min_pct"):
+            out[k] = _num(v, k, 0, 200)
+        elif k == "max_concurrent":
+            out[k] = int(_num(v, "alquileres a la vez", 1, 50))
+        elif k == "interval_min":
+            out[k] = int(_num(v, "intervalo", 1, 1440))
+        elif k in NUMS:
+            out[k] = _num(v, k)
+    for lo, hi, name in (("th_min", "th_max", "TH/s"), ("price_min", "price_max", "precio"), ("hours_min", "hours_max", "horas")):
+        if out.get(hi) and out.get(lo, 0) > out[hi]:
+            raise ValueError(f"{name}: el mínimo es mayor que el máximo")
+    return out
+
+
+def check_ready(s):
+    """Why it cannot rent for real with these settings ("" = it can)."""
+    if not s.get("price_max") or s["price_max"] <= 0:
+        return "falta el precio máximo por TH/día"
+    if not s.get("hours_max") or s["hours_max"] <= 0:
+        return "faltan las horas (máximo)"
+    if not s.get("daily_budget") or s["daily_budget"] <= 0:
+        return "falta el presupuesto diario"
+    if not s.get("max_per_rental") or s["max_per_rental"] <= 0:
+        return "falta el máximo por alquiler"
+    if s["max_per_rental"] > s["daily_budget"]:
+        return "el máximo por alquiler es mayor que el presupuesto diario"
+    if int(s.get("max_concurrent") or 0) < 1:
+        return "falta cuántos a la vez"
+    return ""
+
+
+# ----------------------------------------------------------------------------- the market
+def _th(h):
+    """MRR hashrate dict {"hash": x, "type": "th"} -> TH/s (as mrr_bot.to_th)."""
+    units = {"hash": 1e-12, "h": 1e-12, "kh": 1e-9, "mh": 1e-6, "gh": 1e-3, "th": 1.0, "ph": 1e3, "eh": 1e6}
+    try:
+        return float(h.get("hash") or 0) * units.get(str(h.get("type") or "th").lower(), 1.0)
+    except (AttributeError, TypeError, ValueError):
+        return 0.0
+
+
+def rig_info(r, currency, fee_rate, units):
+    """The numbers of one rig of MRR's listing, in sats of the coin (the dashboard's unit), or None
+    when it cannot be rented at all (disabled price, not available, offline)."""
+    p = (r.get("price") or {}).get(currency) or {}
+    st = r.get("status") or {}
+    if not p.get("enabled") or st.get("status") != "available" or not r.get("online"):
+        return None
+    hr = r.get("hashrate") or {}
+    adv = _th(hr.get("advertised") or {})
+    try:
+        price = float(p.get("price") or 0)
+    except (TypeError, ValueError):
+        return None
+    unit = str((r.get("price") or {}).get("type") or "th").lower()
+    price_th_day = price / units.get(unit, 1.0)
+    try:
+        hour = float(p["hour"]) if p.get("hour") else (price * float(hr["advertised"]["hash"]) / 24)
+    except (KeyError, TypeError, ValueError):
+        hour = 0.0
+    try:
+        rpi = float(r.get("rpi"))
+    except (TypeError, ValueError):
+        rpi = None                    # "new": no rental history
+    recent = _th(hr.get("last_30min") or {})
+    minh = max(float(r.get("minhours") or 0), float(p.get("min_rental_length") or 0))
+    maxh = float(r.get("maxhours") or 0) or 1e9
+    return {"id": str(r.get("id")), "name": str(r.get("name") or ""), "region": r.get("region") or "",
+            "th": adv, "rpi": rpi, "perf30": recent / adv * 100 if adv > 0 and recent > 0 else None,
+            "price": price_th_day * 1e8, "hour_fee": hour * (1 + float(fee_rate or 0)) * 1e8,
+            "minh": minh, "maxh": maxh}
+
+
+def graph_stats(graph, adv):
+    """(worst stretch %, average %) of a rig's last 24 h from rig_graph() buckets."""
+    vals = [v for v in ((graph or {}).get("th") or []) if v is not None]
+    if not vals or not adv:
+        return None, None
+    return min(vals) / adv * 100, sum(vals) / len(vals) / adv * 100
+
+
+def evaluate(s, rigs, ctx, graph=None, busy=(), black=(), spent=0.0, running=0):
+    """What the automatic rentals would rent now.
+
+    rigs: MRR's raw listing; ctx: {"currency", "fee_rate", "units"}; graph(rig_id) -> rig_graph();
+    busy: rig ids rented already (any way); black: blacklisted rig ids; spent: unit spent by
+    automatic rentals in the last 24 h; running: automatic rentals still running.
+    Returns {"plan": [rigs to rent with "hours" and "cost"], "skipped": [{id, name, why}], "slots", "left"}."""
+    busy, black = {str(x) for x in busy}, {str(x) for x in black}
+    regions = set(s.get("regions") or [])
+    cands, skipped = [], []
+
+    def skip(i, why):
+        skipped.append({"id": i["id"], "name": i["name"], "why": why})
+
+    for r in rigs or []:
+        i = rig_info(r, ctx["currency"], ctx["fee_rate"], ctx["units"])
+        if not i or i["th"] <= 0 or i["hour_fee"] <= 0:
+            continue
+        if regions and i["region"] not in regions:
+            continue                  # outside the regions: not even listed as skipped
+        if s["th_min"] and i["th"] < s["th_min"]:
+            skip(i, "pocos TH/s")
+        elif s["th_max"] and i["th"] > s["th_max"]:
+            skip(i, "demasiados TH/s")
+        elif s["price_max"] and i["price"] > s["price_max"]:
+            skip(i, "caro")
+        elif s["price_min"] and i["price"] < s["price_min"]:
+            skip(i, "por debajo del precio mínimo")
+        elif s["hour_max"] and i["hour_fee"] > s["hour_max"]:
+            skip(i, "caro por hora")
+        elif i["rpi"] is None and not s["allow_new"]:
+            skip(i, "rig nuevo (sin RPI)")
+        elif i["rpi"] is not None and s["rpi_min"] and i["rpi"] < s["rpi_min"]:
+            skip(i, f"RPI {i['rpi']:.0f}")
+        elif s["perf30_min_pct"] and (i["perf30"] is None or i["perf30"] < s["perf30_min_pct"]):
+            skip(i, "perf 30 min baja")
+        elif i["id"] in black:
+            skip(i, "lista negra")
+        elif i["id"] in busy:
+            skip(i, "ya lo tienes alquilado")
+        else:
+            lo = max(i["minh"], s["hours_min"] or 0)
+            hours = min(i["maxh"], s["hours_max"] or i["minh"])
+            if s["max_per_rental"]:
+                hours = min(hours, s["max_per_rental"] / i["hour_fee"])
+            hours = int(hours * 4) / 4.0      # quarter hours, rounded down
+            if hours < lo or hours <= 0:
+                skip(i, "las horas no encajan" if min(i["maxh"], s["hours_max"] or i["maxh"]) < lo
+                     else "no cabe en el máximo por alquiler")
+                continue
+            i["hours"] = hours
+            i["cost"] = hours * i["hour_fee"]
+            cands.append(i)
+    # the most important: price, then RPI
+    cands.sort(key=lambda i: (i["price"], -(i["rpi"] if i["rpi"] is not None else -1)))
+    need_graph = bool(s["last24_min_pct"] or s["perf24_min_pct"])
+    plan, lookups = [], 0
+    slots = max(0, int(s["max_concurrent"] or 0) - int(running))
+    left = (s["daily_budget"] - spent) if s["daily_budget"] else None
+    for i in cands:
+        if len(plan) >= slots:
+            break
+        if need_graph:
+            if not graph or lookups >= GRAPH_LOOKUPS:
+                skip(i, "sin datos de 24 h (más tarde)")
+                continue
+            lookups += 1
+            try:
+                worst, avg = graph_stats(graph(i["id"]), i["th"])
+            except Exception as e:      # noqa: BLE001 - one rig's graph must not stop the pass
+                skip(i, f"gráfica de MRR: {str(e)[:60]}")
+                continue
+            i["last24"], i["perf24"] = worst, avg
+            if s["last24_min_pct"] and (worst is None or worst < s["last24_min_pct"]):
+                skip(i, "bajó en las últimas 24 h")
+                continue
+            if s["perf24_min_pct"] and (avg is None or avg < s["perf24_min_pct"]):
+                skip(i, "perf 24 h baja")
+                continue
+        if left is not None and i["cost"] > left:
+            skip(i, "no cabe en el presupuesto de hoy")
+            continue
+        plan.append(i)
+        if left is not None:
+            left -= i["cost"]
+    return {"plan": plan, "skipped": skipped[:60], "slots": slots, "left": left, "candidates": len(cands)}
+
+
+# ----------------------------------------------------------------------------- the runner
+class AutoRent:
+    """State (autorent.json, mode 600) and one pass of the automatic rentals.
+
+    get_settings() -> settings(); get_market() -> (rigs, error); get_busy() -> rig ids rented now;
+    get_black() -> blacklisted rig ids; ctx() -> {"currency", "fee_rate", "units", "unit"};
+    graph(rig_id) -> rig_graph(); rent(rig_id, hours, max_cost_coin) -> manual rent result
+    (raises PrecheckError when nothing was sent to MRR); notify(text); read_only() -> bool;
+    switch_off(reason) turns the master switch off in config.json."""
+
+    def __init__(self, path, get_settings, get_market, get_busy, get_black, ctx, graph, rent, notify,
+                 read_only=lambda: False, switch_off=None, precheck_error=(), log=None, clock=time.time):
+        self.path = path
+        self.get_settings, self.get_market, self.get_busy, self.get_black = get_settings, get_market, get_busy, get_black
+        self.ctx, self.graph, self.rent, self.notify = ctx, graph, rent, notify
+        self.read_only, self.switch_off = read_only, switch_off or (lambda why: None)
+        self.precheck_error = precheck_error
+        self.log = log or (lambda m: print(f"[autorent] {m}", flush=True))
+        self.now = clock
+        self.lock = threading.Lock()
+        self.state = self._load()
+
+    def _load(self):
+        try:
+            with open(self.path) as f:
+                st = json.load(f)
+        except (OSError, ValueError):
+            st = {}
+        st.setdefault("log", [])
+        st.setdefault("last", None)
+        return st
+
+    def _save(self):
+        tmp = self.path + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(self.state, f, indent=1)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, self.path)
+
+    # --- bookkeeping
+    def spent_24h(self, now=None):
+        now = now or self.now()
+        return sum(e.get("cost") or 0 for e in self.state["log"]
+                   if e.get("mode") == "real" and e.get("counted") and now - e["at"] < 86400)
+
+    def running(self, now=None):
+        now = now or self.now()
+        return [e for e in self.state["log"] if e.get("mode") == "real" and e.get("ok")
+                and e["at"] + (e.get("hours") or 0) * 3600 > now]
+
+    def view(self):
+        s = self.get_settings()
+        with self.lock:
+            log = list(self.state["log"])[-60:]
+            last = self.state["last"]
+        return {"settings": {k: s[k] for k in DEFAULTS}, "ready": check_ready(s),
+                "spent_24h": round(self.spent_24h()), "running": len(self.running()),
+                "log": list(reversed(log)), "last": last, "read_only": bool(self.read_only())}
+
+    def _entry(self, e):
+        with self.lock:
+            self.state["log"].append(e)
+            del self.state["log"][:-LOG_MAX]
+            self._save()
+
+    # --- one pass
+    def check(self, force_simulate=False):
+        """Look at the market once. Rents only with the switch on, simulate off and the limits
+        set; `force_simulate` (the "Simulate now" button) never rents."""
+        s = self.get_settings()
+        now = self.now()
+        real = s["enabled"] and not s["simulate"] and not force_simulate
+        if not s["enabled"] and not force_simulate:
+            return {"skipped": "apagado"}
+        if self.read_only():
+            return {"skipped": "panel de solo lectura"}
+        if real:
+            why = check_ready(s)
+            if why:
+                return {"skipped": why}
+        rigs, err = self.get_market()
+        if rigs is None:
+            return {"skipped": f"sin mercado: {err}"}
+        c = self.ctx()
+        with self.lock:
+            running = self.running(now)
+            busy = set(self.get_busy()) | {e["rig"] for e in running}
+            spent = self.spent_24h(now)
+        ev = evaluate(s, rigs, c, self.graph, busy, self.get_black(), spent, len(running))
+        mode = "real" if real else "sim"
+        summary = {"at": int(now), "mode": mode, "candidates": ev["candidates"], "slots": ev["slots"],
+                   "left": None if ev["left"] is None else round(ev["left"]),
+                   "plan": [{k: (round(v, 2) if isinstance(v, float) else v) for k, v in i.items()
+                             if k in ("id", "name", "region", "th", "rpi", "price", "hour_fee", "hours", "cost",
+                                      "perf30", "perf24", "last24")} for i in ev["plan"]],
+                   "skipped": ev["skipped"][:25], "rented": []}
+        unit = c.get("unit") or "sats"
+        for i in ev["plan"]:
+            base = {"at": int(now), "mode": mode, "rig": i["id"], "name": i["name"][:80], "th": round(i["th"], 3),
+                    "hours": i["hours"], "price": round(i["price"]), "rpi": i["rpi"], "cost": round(i["cost"])}
+            if not real:
+                with self.lock:
+                    recent = any(e.get("mode") == "sim" and e["rig"] == i["id"] and now - e["at"] < SIM_REPEAT_S
+                                 for e in self.state["log"])
+                if not recent and not force_simulate:
+                    self._entry(dict(base, ok=True, counted=False))
+                continue
+            try:
+                res = self.rent(i["id"], i["hours"], i["cost"] * 1.0001 / 1e8)
+            except self.precheck_error as e:
+                # refused before anything was sent to MRR (price went up, balance): nothing spent
+                self._entry(dict(base, ok=False, counted=False, error=str(e)[:200]))
+                self.log(f"rig {i['id']} not rented: {e}")
+                continue
+            except Exception as e:      # noqa: BLE001 - the rent may or may not exist: stop here
+                self._entry(dict(base, ok=False, counted=True, error=str(e)[:200]))
+                why = f"error al alquilar el rig {i['id']} ({str(e)[:120]}); puede que el alquiler exista: míralo en MRR"
+                self.switch_off(why)
+                self.notify(f"⚠️ Alquiler automático APAGADO: {why}.")
+                self.log("switched off: " + why)
+                summary["error"] = why
+                break
+            rid = (res.get("rental") or {}).get("id")
+            self._entry(dict(base, ok=True, counted=True, rental=rid, worker=res.get("worker")))
+            summary["rented"].append(i["id"])
+            self.notify(f"🤖 Alquiler automático: rig {i['id']} \"{i['name'][:60]}\" · {i['th']:.2f} TH/s × {i['hours']:g} h"
+                        f" · {round(i['price']):,} {unit}/TH/día · ≈ {round(i['cost']):,} {unit} (fee incluida)"
+                        f" · alquiler {rid}. Hoy llevas ≈ {round(self.spent_24h()):,} de {round(s['daily_budget']):,} {unit}."
+                        .replace(",", "."))
+        with self.lock:
+            self.state["last"] = summary
+            self._save()
+        return summary
+
+    def loop(self, stop=None):
+        stop = stop or threading.Event()
+        stop.wait(30)
+        while not stop.is_set():
+            try:
+                r = self.check()
+                if r.get("rented"):
+                    self.log(f"rented {len(r['rented'])} rig(s): {', '.join(r['rented'])}")
+            except Exception as e:      # noqa: BLE001 - never kill the loop
+                self.log(f"check failed: {e}")
+            stop.wait(max(60, int(self.get_settings()["interval_min"]) * 60))
