@@ -1832,6 +1832,7 @@ def single_instance(path, wait=90, sleep=1.0):
     share audit.db and the state files. Waits up to `wait` s for the other one to go, then
     gives up with an error."""
     import fcntl
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     f = open(path, "a+")
     t0, told = time.time(), False
     while True:
