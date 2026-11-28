@@ -13,6 +13,7 @@ Run: python3 -m unittest discover -s tests
 import base64
 import hashlib
 import io
+import json
 import os
 import socket
 import sqlite3
@@ -304,6 +305,27 @@ class ProcessTests(unittest.TestCase):
             self.assertEqual(err.getvalue(), "")
         finally:
             srv.server_close()
+
+    def test_save_state_from_many_threads(self):
+        """A dozen sparklines save MRR's state at once: no request may fail over the temp file."""
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(mrr_bot, "STATE_PATH", os.path.join(d, "state.json")):
+            errs = []
+
+            def work(i):
+                for k in range(100):
+                    try:
+                        mrr_bot.save_state({"last_nonce": i * 1000 + k, "pad": "x" * 2000})
+                    except Exception as e:      # noqa: BLE001
+                        errs.append(e)
+            ts = [threading.Thread(target=work, args=(i,)) for i in range(8)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join()
+            self.assertEqual(errs, [])
+            with open(os.path.join(d, "state.json")) as f:
+                self.assertIn("last_nonce", json.load(f))
+            self.assertEqual(os.listdir(d), ["state.json"])
 
     def test_log_once(self):
         mrr_bot._log_seen.clear()
