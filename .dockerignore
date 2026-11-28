@@ -20,3 +20,4 @@ autorent.json.tmp
 *.db-wal
 *.db-shm
 audit.db.corrupt-*
+state.json.*.tmp
