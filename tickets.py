@@ -107,6 +107,14 @@ def final_eligible(h, s, now):
     return True, ""
 
 
+def skip_reason(h, s):
+    """Why a finished rental gets (or got) no notice after the end, judged on its own figures as if
+    inside MRR's window; "" when it qualifies (1.6.7: shown in the history's ticket column)."""
+    end = h.get("end_unix") or 0
+    ok, why = final_eligible(h, s, end + s["after_end_h"] * 3600 + 60)
+    return "" if ok else why
+
+
 def early_eligible(r, a, s, now):
     """(True, "") when a running MRR rental is clearly short: the early warning to the owner."""
     if r.get("ended") or not (r.get("left_h") or 0) > 0:

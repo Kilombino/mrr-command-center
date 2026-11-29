@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.7 (29 Nov 2026)
+
+- **Fixed: finished rentals shown as "sin worker" although they mined.** MRR stops giving a
+  rental's pool around its end, and the panel took that for "no worker" and forgot the one it
+  knew, so the rental was judged without gateway figures. The known worker is now kept. On
+  start, rentals already saved that way are judged again when the gateway still has the shares
+  of their worker (`<worker_prefix><rental id>`).
+- **The ticket column says what happened with the automatic notice:** "aviso auto ✓" (and
+  "dueño ✓" when the evidence was also posted to the owner) is shown next to a manual "ticket
+  abierto" mark too, and a rental without a notice says why: no gateway figures, too few shares,
+  within statistical noise, delivered what was paid, pending (8.5 h after the end) or switch off.
+
 ## 1.6.6 (29 Nov 2026)
 
 - **Fixed: opening `/login` while already logged in** (a bookmark or a password manager such as

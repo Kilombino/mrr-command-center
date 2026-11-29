@@ -1369,10 +1369,15 @@ async function loadHistory(){
       : tk&&tk.verdict==='refunded' ? `<span class="refund" title="${esc(tk.error||'')}"><span class="verd ok">reembolsado</span><span class="muted">importe en camino</span></span>`
       : '<span class="muted">–</span>';
     const fmtMk=x=>x?new Date(x.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+    // 1.6.7: the automatic notice is shown next to a manual mark too, and when there was none, why
+    const SKIP={'no audit figures':'sin datos del gateway (sin worker)','too few shares to judge':'muy pocas shares para juzgar','within statistical noise':'dentro del margen estadístico','not below the threshold':'llegó lo pagado','not an MRR rental':''};
+    const autoTag = auto ? `<span class="tkauto" title="Ticket automático: aviso con las pruebas el ${fmtMk(tk)}${tk.message_sent?' · pruebas enviadas al dueño por el chat del alquiler':(tk.error?' · mensaje al dueño NO enviado: '+esc(tk.error):' · mensaje al dueño apagado')}">🎫 aviso auto ✓${tk.message_sent?' · dueño ✓':''}</span>` : '';
+    const skip = !auto && !(tk&&tk.verdict==='refunded') && h.notice_skip!=null ? (h.notice_skip ? SKIP[h.notice_skip]||h.notice_skip : (hist.notice_on?'aviso pendiente (a las 8,5 h del final)':'aviso automático apagado')) : '';
+    const skipTag = skip ? `<div class="muted" style="font-size:11px" title="Por qué no salió el aviso automático de ticket">sin aviso: ${esc(skip)}</div>` : '';
     const tkCell = isP ? '<span class="muted">–</span>'
-      : mk ? `<button class="tkmark on" data-tkmark="${esc(h.rental_id)}" data-on="0" title="${mk.how==='panel'?'Abierto con el botón del panel':'Marcado a mano'} el ${fmtMk(mk)}. Clic para desmarcar">🎫 ticket abierto ✓</button>`
-      : auto ? `<span class="tkauto" title="Ticket automático: aviso con las pruebas el ${fmtMk(tk)}${tk.message_sent?' (pruebas publicadas al dueño)':''}">🎫 aviso auto ✓</span> <button class="tkmark ro-hide" data-tkmark="${esc(h.rental_id)}" data-on="1" title="Marca que además abriste el ticket en MRR">abierto</button>`
-      : `<button class="tkmark ro-hide" data-tkmark="${esc(h.rental_id)}" data-on="1" title="Marca que abriste ticket para este alquiler (por ejemplo en la web de MRR)">☐ ticket abierto</button>`;
+      : mk ? `<button class="tkmark on" data-tkmark="${esc(h.rental_id)}" data-on="0" title="${mk.how==='panel'?'Abierto con el botón del panel':'Marcado a mano'} el ${fmtMk(mk)}. Clic para desmarcar">🎫 ticket abierto ✓</button>${autoTag?'<div>'+autoTag+'</div>':''}`
+      : auto ? `${autoTag} <button class="tkmark ro-hide" data-tkmark="${esc(h.rental_id)}" data-on="1" title="Marca que además abriste el ticket en MRR">abierto</button>`
+      : `<button class="tkmark ro-hide" data-tkmark="${esc(h.rental_id)}" data-on="1" title="Marca que abriste ticket para este alquiler (por ejemplo en la web de MRR)">☐ ticket abierto</button>${skipTag}`;
     const left=h.end_unix ? (h.end_unix+12*3600-Date.now()/1000)/3600 : -1;
     return `<tr>
     <td>${face({advertised_th:h.advertised_th,mrr_average_th:h.mrr_average_th,analysis:h.delivered_th!=null?{delivered_th:h.delivered_th}:null}, isH?'el vendedor':isP?'PyBLØCK':'MRR').replace('class="face"','class="face" style="width:30px;height:30px"')}</td>
