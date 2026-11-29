@@ -145,6 +145,10 @@ class Audit:
             new_bl = self._init()
         if new_bl:
             self._blacklist_backfill()
+        try:
+            self.repair_lost_workers()
+        except Exception as e:
+            log(f"repairing finished rentals without a worker failed: {e}")
 
     # ------------------------------------------------------------------ storage
     @contextlib.contextmanager
@@ -444,6 +448,10 @@ class Audit:
             w = worker_of(pool)
             addr = ((pool or {}).get("user") or "").split(".", 1)[0] or None
             obs = (known.get(rid) or {}).get("observe_from")
+            if not pool and (known.get(rid) or {}).get("worker"):
+                # 1.6.7: MRR stops giving a rental's pool around its end; that is not "no worker":
+                # keep the one we know, or the finished rental is judged without it ("sin worker").
+                continue
             if self.s["assign_workers"] and pool and (not w or count.get(w, 0) > 1):
                 want = f"{self.s['worker_prefix']}{rid}"
                 set_pool_user(api, rid, pool, addr, want)
@@ -551,6 +559,36 @@ class Audit:
         """The sad face of a finished rental: less than blacklist_pct of what was paid reached the gateway."""
         return (h.get("delivered_th") is not None and h.get("pct") is not None and h.get("verdict") != "shared"
                 and h["pct"] < self.s["blacklist_pct"])
+
+    def repair_lost_workers(self, workers=None):
+        """1.6.7: finished MRR rentals kept as "sin worker" because their worker was forgotten when
+        MRR stopped giving the rental's pool at its end. Judge them again with the worker the panel
+        names (<worker_prefix><rental id>) when the gateway has its shares; `workers` can map
+        other rental ids to a worker by hand. Returns the rental ids repaired."""
+        workers = dict(workers or {})
+        with self.db() as conn:
+            rows = [dict(r) for r in conn.execute(
+                "SELECT * FROM history WHERE worker IS NULL AND verdict='none' AND COALESCE(source,'mrr')='mrr'")]
+        done = []
+        for h in rows:
+            w = workers.get(h["rental_id"]) or f"{self.s['worker_prefix']}{h['rental_id']}"
+            with self.db() as conn:
+                seen = conn.execute("SELECT 1 FROM samples WHERE worker=? AND ts BETWEEN ? AND ? LIMIT 1",
+                                    (w, h["start_unix"], h["end_unix"] + 600)).fetchone()
+            if not seen:
+                continue
+            a = self.analyse({"start_unix": h["start_unix"], "end_unix": h["end_unix"],
+                              "advertised_th": h["advertised_th"]}, w, None, False)
+            if not a:
+                continue
+            with self.db() as conn:
+                conn.execute("UPDATE history SET worker=?, delivered_th=?, pct=?, verdict=?, shares=?, expected_shares=?"
+                             " WHERE rental_id=?", (w, a["delivered_th"], a["pct"], a["verdict"], a["shares"],
+                                                    a["expected_shares"], h["rental_id"]))
+                if self._sad({"delivered_th": a["delivered_th"], "pct": a["pct"], "verdict": a["verdict"]}):
+                    self._blacklist_put(conn, h["rig_id"], h["rig_name"], "sad", h["rental_id"], a["pct"], h["end_unix"])
+            done.append(h["rental_id"])
+        return done
 
     def _blacklist_backfill(self):
         """Once, when the table is new: the finished rentals and tickets already in the database."""

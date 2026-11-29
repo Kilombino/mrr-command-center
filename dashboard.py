@@ -1433,7 +1433,7 @@ def telegram_view(c=None):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "mrr-dashboard/1.6.6"
+    server_version = "mrr-dashboard/1.6.7"
 
     def log_message(self, fmt, *args):
         # 1.6.6: args[0] is an HTTPStatus (not a str) when the server logs an error, e.g. a HEAD
@@ -1588,7 +1588,14 @@ class Handler(BaseHTTPRequestHandler):
                 b = q.get("budget", [None])[0]
                 return self._json(market_view(float(b) if b else None))
             if url.path == "/api/history":
-                return self._json(AUDIT[0].history() if AUDIT[0] else {"history": [], "favorites": []})
+                if not AUDIT[0]:
+                    return self._json({"history": [], "favorites": []})
+                h = AUDIT[0].history()
+                ts = tickets_mod.settings(cfg())
+                for row in h["history"]:
+                    row["notice_skip"] = tickets_mod.skip_reason(row, ts)
+                h["notice_on"] = tickets_mod.switches(AUDIT[0])["enabled"]
+                return self._json(h)
             if url.path == "/api/ticket-draft":
                 return self._json(ticket_draft(q.get("id", [""])[0]))
             if url.path == "/api/tickets":
