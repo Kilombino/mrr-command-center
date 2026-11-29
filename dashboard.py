@@ -1433,10 +1433,12 @@ def telegram_view(c=None):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "mrr-dashboard/1.6.5"
+    server_version = "mrr-dashboard/1.6.6"
 
     def log_message(self, fmt, *args):
-        if "/api/" not in (args[0] if args else ""):
+        # 1.6.6: args[0] is an HTTPStatus (not a str) when the server logs an error, e.g. a HEAD
+        # or another method the panel doesn't serve; "in" on it raised TypeError.
+        if "/api/" not in (str(args[0]) if args else ""):
             return
 
     def _has_session(self):
@@ -1517,6 +1519,15 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         if url.path in STATIC:
             return self._file(*STATIC[url.path])
+        if url.path == "/login":
+            # 1.6.6: a bookmark or password manager opening /login while already logged in got
+            # {"error": "not found"}: go to the panel if there is a session, else the login page.
+            if self._has_session() or not (cfg().get("dashboard_password") or ""):
+                self.send_response(302)
+                self.send_header("Location", "/")
+                self.end_headers()
+                return
+            return self._login_page()
         if not self._auth_ok():
             return
         q = urllib.parse.parse_qs(url.query)

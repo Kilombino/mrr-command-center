@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.6 (29 Nov 2026)
+
+- **Fixed: opening `/login` while already logged in** (a bookmark or a password manager such as
+  Bitwarden) answered `{"error": "not found"}`. It now goes to the panel when there is a
+  session, and shows the login page otherwise.
+- **Fixed: a `TypeError` traceback in the log** when a request used a method the panel doesn't
+  serve (e.g. `HEAD`): the request logger now handles the status object the server passes.
+
 ## 1.6.5 (28 Nov 2026)
 
 - **Fixed: `audit.db` getting damaged while running** ("file is not a database" every few
