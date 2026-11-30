@@ -286,6 +286,20 @@ class TelegramChannel(unittest.TestCase):
         pa._telegram = lambda text: (self.sent.append(text) or True, None)
         self.assertEqual(pa.check(now=1300)["new"], 1)
 
+    def test_test_each_channel_on_its_own(self):
+        # 1.6.8: Telegram box unticked and no npub saved: each channel can still be tested alone
+        self.cfg["price_alert"].update(telegram=False, relays=["wss://r1.example"])
+        pa = self.make()
+        pa.test("telegram")
+        self.assertEqual((len(self.sent), len(self.relays.events)), (1, 0))
+        pa.test("nostr", NPUB)                                    # npub as typed, not saved
+        self.assertEqual((len(self.sent), len(self.relays.events)), (1, 1))
+        with self.assertRaises(ValueError):
+            pa.test("nostr")                                      # nothing typed or saved
+        self.cfg["telegram"] = {"token": "", "chat_id": ""}
+        with self.assertRaises(ValueError):
+            self.make().test("telegram")                          # no bot configured
+
     def test_set_telegram_validates_and_hides_token(self):
         import dashboard
         path = os.path.join(self.d, "config.json")

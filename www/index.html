@@ -552,8 +552,8 @@ body.nobot #hashcard{grid-column:span 12}
     </div>
     <div class="pa-grid">
       <label class="pa-target"><span>Precio objetivo (<span class="pa-unit">sats</span>/TH/día)</span><input id="pa-thr" type="number" min="0" step="any" placeholder="p. ej. 2500"></label>
-      <label>Tu npub (quien recibe los avisos; vacío = solo Telegram)<input id="pa-to" autocomplete="off" spellcheck="false" placeholder="npub1…"></label>
-      <label class="chk"><input type="checkbox" id="pa-tg"> avisar también por el bot de Telegram <span class="muted" id="pa-tg-st"></span></label>
+      <label>Nostr: tu npub (quien recibe los avisos por Nostr; vacía = sin Nostr)<input id="pa-to" autocomplete="off" spellcheck="false" placeholder="npub1…"></label>
+      <label class="chk"><input type="checkbox" id="pa-tg"> Telegram: avisar por el bot <span class="muted" id="pa-tg-st"></span></label>
       <label class="chk"><input type="checkbox" id="pa-fee"> comparar con la comisión de MRR incluida</label>
       <label>TH/s mínimos (opcional)<input id="pa-minth" type="number" min="0" step="any" placeholder="0 = cualquiera"></label>
       <label>Horas mínimas que se puede alquilar (opcional)<input id="pa-minh" type="number" min="0" step="any" placeholder="0 = cualquiera"></label>
@@ -564,7 +564,8 @@ body.nobot #hashcard{grid-column:span 12}
     </div>
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
       <button class="small" id="pa-save">Guardar</button>
-      <button class="small" id="pa-test" title="Te manda ahora un mensaje de prueba a tu npub">Enviar prueba</button>
+      <button class="small" id="pa-test" title="Manda ahora un mensaje de prueba por Nostr a la npub escrita (no hace falta guardar)">Probar Nostr</button>
+      <button class="small" id="pa-test-tg" title="Manda ahora un mensaje de prueba por el bot de Telegram configurado (no hace falta marcar la casilla)">Probar Telegram</button>
       <button class="small" id="pa-check" title="Mira el mercado ahora en vez de esperar al siguiente turno">Comprobar ahora</button>
       <span class="muted" style="font-size:12px">Remite: la clave Nostr propia del panel <span class="pa-npub" id="pa-from">(se crea al activar)</span>
         <button class="small" id="pa-regen" title="Crea una clave nueva para el panel; los avisos llegarán desde otro npub">Regenerar</button></span>
@@ -1012,8 +1013,14 @@ function paClean(){ ['#pa-to','#pa-thr','#pa-minth','#pa-minh','#pa-int','#pa-re
 $('#pa-save').onclick=async()=>{ try{ const v=await api('/api/alerts', paBody()); paClean(); paFill(Object.assign({enabled:true},v)); toast('Avisos: guardado'); }catch(e){ toast(e.message,true); } };
 $('#pa-sw').onclick=async()=>{ const on=!(PA&&PA.settings&&PA.settings.enabled);
   try{ const v=await api('/api/alerts', Object.assign(paBody(),{enabled:on})); paClean(); paFill(Object.assign({enabled:true},v)); toast(on?'Avisos encendidos':'Avisos apagados'); }catch(e){ toast(e.message,true); } };
-$('#pa-test').onclick=async()=>{ $('#pa-res').textContent='enviando…';
-  try{ const v=await api('/api/alerts/test',{}); paFill(Object.assign({enabled:true},v)); toast('Prueba enviada: mira tus mensajes'+(PA&&PA.settings&&PA.settings.telegram?' (Nostr / Telegram)':' de Nostr')); }catch(e){ toast(e.message,true); loadAlerts(); } };
+// 1.6.8: one test per channel, with what is typed now (nothing has to be saved or ticked first)
+async function paTest(channel){ $('#pa-res').textContent='enviando prueba por '+(channel==='nostr'?'Nostr':'Telegram')+'…';
+  try{ await api('/api/alerts/test',{channel, npub: channel==='nostr' ? $('#pa-to').value.trim() : ''});
+    $('#pa-res').textContent='prueba enviada por '+(channel==='nostr'?'Nostr':'Telegram');
+    toast('Prueba enviada por '+(channel==='nostr'?'Nostr: mira tus mensajes privados':'Telegram: mira el chat del bot')); }
+  catch(e){ $('#pa-res').textContent=''; toast(e.message,true); } }
+$('#pa-test').onclick=()=>paTest('nostr');
+$('#pa-test-tg').onclick=()=>paTest('telegram');
 $('#pa-check').onclick=async()=>{ $('#pa-res').textContent='mirando el mercado…';
   try{ const v=await api('/api/alerts/check',{}); paFill(Object.assign({enabled:true},v)); const r=v.result||{};
     toast(r.skipped?('No mira: '+r.skipped):(r.new?(r.new+' rig(s) nuevo(s) por debajo: aviso enviado'):('Nada nuevo ('+(r.below||0)+' por debajo, ya avisados)'))); }catch(e){ toast(e.message,true); } };
