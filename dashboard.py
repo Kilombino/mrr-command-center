@@ -1680,7 +1680,7 @@ def telegram_view(c=None):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "mrr-dashboard/1.6.7"
+    server_version = "mrr-dashboard/1.6.8"
 
     def log_message(self, fmt, *args):
         # 1.6.6: args[0] is an HTTPStatus (not a str) when the server logs an error, e.g. a HEAD
@@ -1929,10 +1929,15 @@ class Handler(BaseHTTPRequestHandler):
                     elif self.path == "/api/alerts/telegram":
                         set_telegram(body.get("token"), body.get("chat_id"))
                     elif self.path == "/api/alerts/test":
-                        s_ = alert_settings()
-                        if not s_["recipient_hex"] and not (s_["telegram"] and s_["telegram_ok"]):
-                            raise RuntimeError("primero guarda tu npub o marca Telegram con el bot configurado")
-                        out = ALERT[0].test()
+                        # 1.6.8: each channel is tested on its own ("nostr" with the npub as typed,
+                        # "telegram" with the bot), without saving or ticking anything first
+                        ch = body.get("channel")
+                        if ch not in ("nostr", "telegram"):
+                            s_ = alert_settings()
+                            if not s_["recipient_hex"] and not (s_["telegram"] and s_["telegram_ok"]):
+                                raise RuntimeError("primero guarda tu npub o marca Telegram con el bot configurado")
+                            ch = None
+                        out = ALERT[0].test(ch, (body.get("npub") or "").strip() or None)
                         if not out["ok"]:
                             why = "ningún relay aceptó el mensaje" if out["relays"] else "no se pudo enviar"
                             if out.get("telegram") and not out["telegram"]["ok"]:

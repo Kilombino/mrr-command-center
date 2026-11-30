@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.8 (30 Nov 2026)
+
+- **Cheap-hashrate alerts: Nostr and Telegram are tested on their own.** "Enviar prueba" became two
+  buttons, "Probar Nostr" (to the npub as typed, nothing to save first) and "Probar Telegram" (to
+  the configured bot, no need to tick its box). Before, the single test needed a saved npub or the
+  Telegram box ticked and always went to both. The two channels are labelled as such in the card.
+
 ## 1.6.7 (29 Nov 2026)
 
 - **Fixed: finished rentals shown as "sin worker" although they mined.** MRR stops giving a

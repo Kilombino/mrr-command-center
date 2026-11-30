@@ -375,8 +375,21 @@ class PriceAlert:
             self.log(f"telegram: {'ok' if ok else err}")
         return out
 
-    def test(self):
-        s = self.get_settings()
+    def test(self, channel=None, recipient=None):
+        """A test message. channel None = every channel set up; "nostr" = only the Nostr DM (to
+        `recipient` if given, else the saved npub, saved or not); "telegram" = only the bot."""
+        s = dict(self.get_settings())
+        if channel == "nostr":
+            pk = nostr.parse_pubkey(recipient) if recipient else s["recipient_hex"]
+            if not pk:
+                raise ValueError("escribe tu npub para probar Nostr")
+            s.update(recipient_hex=pk, telegram=False)
+            if not s.get("relays"):
+                raise ValueError("pon al menos un relay para probar Nostr")
+        elif channel == "telegram":
+            if not s.get("telegram_ok"):
+                raise ValueError("configura y guarda primero el bot de Telegram (token y chat id)")
+            s.update(recipient_hex="", telegram=True)
         c = self.ctx()
         pct = f"{float(c['fee_rate'] or 0) * 100:g}".replace(".", ",")
         text = "Prueba del MRR Command Center: así te llegarán los avisos de precio."
