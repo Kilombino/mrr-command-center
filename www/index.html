@@ -987,7 +987,8 @@ function paFill(v){
   const set=(id,val)=>{ const e=$(id); if(!e.dataset.dirty) e.value=val; };
   set('#pa-to', s.recipient||''); set('#pa-thr', s.threshold||''); set('#pa-minth', s.min_th||''); set('#pa-minh', s.min_hours||'');
   set('#pa-int', s.interval_min||5); set('#pa-relays', (s.relays||[]).join('\n'));
-  $('#pa-fee').checked=!!s.with_fee; $('#pa-online').checked=!!s.online_only; $('#pa-favs').checked=!!s.favorites_only; $('#pa-tg').checked=!!s.telegram;
+  // 1.6.9: a box ticked but not saved yet is not undone by the refresh every minute
+  [['#pa-fee',s.with_fee],['#pa-online',s.online_only],['#pa-favs',s.favorites_only],['#pa-tg',s.telegram]].forEach(([id,on])=>{ if(!$(id).dataset.dirty) $(id).checked=!!on; });
   const tg=v.telegram||{}; $('#pa-tg-st').textContent=tg.configured?'(bot configurado, chat '+tg.chat_id+')':'(falta configurar el bot, abajo)';
   if(!$('#pa-tg-chat').dataset.dirty) $('#pa-tg-chat').value=tg.chat_id||'';
   $('#pa-from').textContent=v.panel_npub||'(se crea al activar)'; $('#pa-regen').style.display=v.panel_npub?'':'none';
@@ -1009,7 +1010,12 @@ function paBody(){ return {recipient:$('#pa-to').value.trim(), threshold:$('#pa-
 $('#pa-tg-chat').addEventListener('input',()=>$('#pa-tg-chat').dataset.dirty='1');
 $('#pa-tg-save').onclick=async()=>{ try{ const v=await api('/api/alerts/telegram',{token:$('#pa-tg-token').value.trim(), chat_id:$('#pa-tg-chat').value.trim()});
   $('#pa-tg-token').value=''; delete $('#pa-tg-chat').dataset.dirty; paFill(Object.assign({enabled:true},v)); toast(v.telegram&&v.telegram.configured?'Bot de Telegram guardado':'Bot de Telegram quitado'); }catch(e){ toast(e.message,true); } };
-function paClean(){ ['#pa-to','#pa-thr','#pa-minth','#pa-minh','#pa-int','#pa-relays'].forEach(id=>delete $(id).dataset.dirty); }
+function paClean(){ ['#pa-to','#pa-thr','#pa-minth','#pa-minh','#pa-int','#pa-relays','#pa-fee','#pa-online','#pa-favs','#pa-tg'].forEach(id=>delete $(id).dataset.dirty); }
+['#pa-fee','#pa-online','#pa-favs'].forEach(id=>$(id).addEventListener('change',()=>$(id).dataset.dirty='1'));
+// 1.6.9: the Telegram box saves itself (it was undone by the refresh before anyone pressed Save)
+$('#pa-tg').addEventListener('change',async ev=>{ const on=ev.target.checked; ev.target.dataset.dirty='1';
+  try{ const v=await api('/api/alerts',{telegram:on}); delete ev.target.dataset.dirty; paFill(Object.assign({enabled:true},v)); toast(on?'Telegram: avisaré también por el bot':'Telegram: sin avisos por el bot'); }
+  catch(e){ ev.target.checked=!on; delete ev.target.dataset.dirty; toast(e.message,true); } });
 $('#pa-save').onclick=async()=>{ try{ const v=await api('/api/alerts', paBody()); paClean(); paFill(Object.assign({enabled:true},v)); toast('Avisos: guardado'); }catch(e){ toast(e.message,true); } };
 $('#pa-sw').onclick=async()=>{ const on=!(PA&&PA.settings&&PA.settings.enabled);
   try{ const v=await api('/api/alerts', Object.assign(paBody(),{enabled:on})); paClean(); paFill(Object.assign({enabled:true},v)); toast(on?'Avisos encendidos':'Avisos apagados'); }catch(e){ toast(e.message,true); } };
