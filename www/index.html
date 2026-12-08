@@ -1013,7 +1013,7 @@ function paFill(v){
   const set=(id,val)=>{ const e=$(id); if(!e.dataset.dirty) e.value=val; };
   set('#pa-to', s.recipient||''); set('#pa-thr', s.threshold||'');
   PA_NUM.forEach(k=>set('#pa-'+k, s[k]?s[k]:''));   // 1.6.9: the filters of the automatic rentals
-  if(!$('#pa-allow_new').dataset.dirty) $('#pa-allow_new').checked=s.allow_new!==false;
+  if(!$('#pa-allow_new').dataset.dirty) $('#pa-allow_new').checked=!!s.allow_new;
   const regs=[...new Set([...(v.regions_seen||[]), ...(s.regions||[])])].sort(), rbox=$('#pa-regions');
   if(!rbox.dataset.dirty) rbox.innerHTML=regs.length?regs.map(r=>`<label><input type="checkbox" value="${esc(r)}" ${(s.regions||[]).includes(r)?'checked':''}> ${flag(r)}</label>`).join(''):'<span class="muted">(abre el mercado para ver las regiones)</span>';
   rbox.onchange=()=>rbox.dataset.dirty='1';

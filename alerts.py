@@ -54,7 +54,7 @@ DEFAULTS = {
     "telegram": False,          # 1.6.5: also through the Telegram bot of config.json ("telegram")
     # 1.6.9: the filters of the automatic rentals (0 / empty = no filter)
     "rpi_min": 0.0,
-    "allow_new": True,          # also rigs with no RPI yet (unticked: skipped, as in autorent)
+    "allow_new": False,         # also rigs with no RPI yet (unticked: skipped, as in autorent)
     "price_min": 0.0,           # unit/TH/day, same basis as the threshold (with_fee)
     "hour_max": 0.0,            # unit per hour, MRR's fee included
     "th_max": 0.0,              # advertised TH/s
@@ -220,7 +220,7 @@ def passes(o, s):
     if g("hour_max") and (not o.get("hour_fee") or o["hour_fee"] > g("hour_max")):
         return False
     rpi = o.get("rpi")
-    if rpi is None and not s.get("allow_new", True):
+    if rpi is None and not s.get("allow_new", False):
         return False
     if rpi is not None and g("rpi_min") and rpi < g("rpi_min"):
         return False

@@ -31,7 +31,7 @@ def rig(rid, sat_th_day, th=100.0, online=True, status="available", maxh=24, min
     return {"id": rid, "name": f"rig {rid}", "online": online, "status": {"status": status},
             "maxhours": maxh, "minhours": minh,
             "price": {"type": unit, "BTC": {"price": f"{per_unit:.12f}", "enabled": enabled}},
-            "hashrate": {"advertised": {"hash": th, "type": "th"}}}
+            "hashrate": {"advertised": {"hash": th, "type": "th"}}, "rpi": 100}
 
 
 class Settings(unittest.TestCase):
@@ -371,11 +371,13 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def rig2(rid, sat_th_day, rpi=None, region="EU", last30=None, th=100.0, maxh=24, minh=3, **kw):
+def rig2(rid, sat_th_day, rpi=100, region="EU", last30=None, th=100.0, maxh=24, minh=3, **kw):
     """rig() with the extra fields the 1.6.9 filters look at (RPI, region, last 30 min, price per hour)."""
     r = rig(rid, sat_th_day, th=th, maxh=maxh, minh=minh, **kw)
     r["region"] = region
-    if rpi is not None:
+    if rpi is None:
+        r.pop("rpi")            # a new rig: no RPI yet
+    else:
         r["rpi"] = rpi
     if last30 is not None:
         r["hashrate"]["last_30min"] = {"hash": last30, "type": "th"}
@@ -386,7 +388,9 @@ def rig2(rid, sat_th_day, rpi=None, region="EU", last30=None, th=100.0, maxh=24,
 class SharedFilters(unittest.TestCase):
     """1.6.9: the alerts take the filters of the automatic rentals; unset = no filter."""
 
-    def ids(self, rigs, **over):
+    def ids(self, rigs, default_new=False, **over):
+        if not default_new:
+            over.setdefault("allow_new", True)      # keep the new rig in, to see each other filter
         s = alerts.settings({"price_alert": dict({"threshold": 5000}, **over)})
         return [o["id"] for o in alerts.matching([alerts.offer(r, "BTC", 0.03, mrr_bot.UNIT) for r in rigs], s)]
 
@@ -398,13 +402,13 @@ class SharedFilters(unittest.TestCase):
 
     def test_defaults_change_nothing(self):
         s = alerts.settings({})
-        self.assertTrue(s["allow_new"])
+        self.assertFalse(s["allow_new"])                                     # new rigs off by default
         self.assertEqual((s["rpi_min"], s["price_min"], s["hour_max"], s["th_max"], s["hours_max"], s["regions"]),
                          (0.0, 0.0, 0.0, 0.0, 0.0, []))
-        self.assertEqual(self.ids(self.rigs), ["1", "2", "3", "4"])
+        self.assertEqual(self.ids(self.rigs, default_new=True), ["1", "2", "4"])       # only the new rig is left out
 
     def test_each_filter(self):
-        self.assertEqual(self.ids(self.rigs, rpi_min=90), ["1", "3", "4"])          # new rig kept (allow_new)
+        self.assertEqual(self.ids(self.rigs, rpi_min=90, allow_new=True), ["1", "3", "4"])  # new rig kept (allow_new)
         self.assertEqual(self.ids(self.rigs, rpi_min=90, allow_new=False), ["1", "4"])
         self.assertEqual(self.ids(self.rigs, allow_new=False), ["1", "2", "4"])
         self.assertEqual(self.ids(self.rigs, price_min=1500 * 1.03), ["2", "3", "4"])  # same basis as the threshold

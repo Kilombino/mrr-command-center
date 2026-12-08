@@ -9,8 +9,9 @@
   rentals too; all start closed except the market (the remembered state starts over once).
 - **Cheap-hashrate alerts take the filters of the automatic rentals:** minimum RPI (with or
   without new rigs), minimum price, maximum per hour with the fee, TH/s range, last 24 h worst
-  stretch and average, last 30 min, hours range and regions. Empty = no filter, so nothing
-  changes until you set one. The alert lists the rig's RPI.
+  stretch and average, last 30 min, hours range and regions. Empty = no filter. New rigs (no RPI
+  yet) are left out unless "también rigs nuevos" is ticked, as in the automatic rentals. The
+  alert lists the rig's RPI.
 - Price alerts: the Telegram box saves itself when ticked, and the refresh every minute no
   longer undoes boxes ticked but not saved yet.
 
