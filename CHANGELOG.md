@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.9 (8 Dec 2026)
 
 - **New page order.** Under the comparison: the market (open, with MRR's list open inside and a
   big "Actualizar mercado" button in its title), finished rentals (favourites and blacklist in
