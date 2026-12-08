@@ -18,6 +18,14 @@ Primal... No Telegram, no central server.
 Settings ("price_alert" in config.json, edited from the dashboard):
   enabled, recipient (npub or hex), relays, threshold, with_fee, min_th, min_hours,
   online_only, favorites_only, interval_min.
+
+1.6.9: the same filters as the automatic rentals (autorent.py), all off when empty or 0, so
+an alert only goes out for an offer inside every range: rpi_min (+ allow_new for rigs with
+no RPI yet), price_min (same basis as the threshold: with or without MRR's fee), hour_max
+(unit per hour, fee included), min_th / th_max, last24_min_pct / perf24_min_pct (MRR's 24 h
+graph of the rig, looked up only for rigs about to be announced, a few per check),
+perf30_min_pct, min_hours / hours_max (how long you would rent: the rig must allow a length
+inside that range) and regions (none = any).
 """
 import html
 import json
@@ -25,6 +33,7 @@ import os
 import threading
 import time
 
+import autorent
 import nostr
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,7 +52,21 @@ DEFAULTS = {
     "favorites_only": False,
     "interval_min": 5,
     "telegram": False,          # 1.6.5: also through the Telegram bot of config.json ("telegram")
+    # 1.6.9: the filters of the automatic rentals (0 / empty = no filter)
+    "rpi_min": 0.0,
+    "allow_new": True,          # also rigs with no RPI yet (unticked: skipped, as in autorent)
+    "price_min": 0.0,           # unit/TH/day, same basis as the threshold (with_fee)
+    "hour_max": 0.0,            # unit per hour, MRR's fee included
+    "th_max": 0.0,              # advertised TH/s
+    "last24_min_pct": 0.0,      # worst stretch of the last 24 h (MRR's graph) vs advertised, %
+    "perf24_min_pct": 0.0,      # average of the last 24 h vs advertised, %
+    "perf30_min_pct": 0.0,      # last 30 min vs advertised, %
+    "hours_max": 0.0,           # how long you would rent at most (with min_hours: the range)
+    "regions": [],              # MRR region codes; empty = any
 }
+FILTER_NUMS = ("rpi_min", "price_min", "hour_max", "th_max", "hours_max")
+FILTER_PCTS = ("last24_min_pct", "perf24_min_pct", "perf30_min_pct")
+GRAPH_LOOKUPS = autorent.GRAPH_LOOKUPS   # MRR graph calls per check at most (only with a 24 h filter)
 MAX_LISTED = 10                 # rigs listed in one message; the rest are counted
 DM_RELAYS_TTL = 6 * 3600        # how long the recipient's kind 10050 relay list is kept
 
@@ -83,7 +106,7 @@ def clean(updates):
     for k, v in (updates or {}).items():
         if k not in DEFAULTS:
             continue
-        if k in ("enabled", "with_fee", "online_only", "favorites_only", "telegram"):
+        if k in ("enabled", "with_fee", "online_only", "favorites_only", "telegram", "allow_new"):
             out[k] = _bool(v)
         elif k == "recipient":
             v = str(v or "").strip()
@@ -112,6 +135,21 @@ def clean(updates):
             out[k] = _num(v, "TH/s mínimos" if k == "min_th" else "horas mínimas")
         elif k == "interval_min":
             out[k] = int(_num(v, "intervalo", 1, 1440))
+        elif k in FILTER_NUMS:
+            out[k] = _num(v if v not in ("", None) else 0, k)
+        elif k in FILTER_PCTS:
+            out[k] = _num(v if v not in ("", None) else 0, k, 0, 200)
+        elif k == "regions":
+            items = v if isinstance(v, list) else str(v or "").replace(",", " ").split()
+            regs = []
+            for r in (str(x).strip() for x in items):
+                if r and len(r) <= 40 and r not in regs:
+                    regs.append(r)
+            out[k] = regs[:40]
+    for lo, hi, name in (("min_th", "th_max", "TH/s"), ("price_min", "threshold", "precio"),
+                         ("min_hours", "hours_max", "horas")):
+        if out.get(hi) and out.get(lo, 0) > out[hi]:
+            raise ValueError(f"{name}: el mínimo es mayor que el máximo")
     return out
 
 
@@ -151,14 +189,65 @@ def offer(rig, currency, fee_rate, units):
         th = float(adv.get("hash") or 0) * units.get((adv.get("type") or "th").lower(), 0)
         sat = price / units[unit] * 1e8
         st = rig.get("status") or {}
+        more = autorent.rig_numbers(rig, currency, fee_rate, units) or {}
         return {"id": str(rig["id"]), "name": short_name(rig.get("name"), rig["id"]), "th": th,
                 "price": sat, "price_fee": sat * (1 + float(fee_rate or 0)),
                 "minh": float(rig.get("minhours") or 0) or None,
                 "maxh": float(rig.get("maxhours") or 0) or None,
                 "online": bool(rig.get("online")),
-                "available": (st.get("status") == "available") if isinstance(st, dict) else False}
+                "available": (st.get("status") == "available") if isinstance(st, dict) else False,
+                # 1.6.9: for the filters shared with the automatic rentals
+                "region": more.get("region") or "", "rpi": more.get("rpi"), "perf30": more.get("perf30"),
+                "hour_fee": more.get("hour_fee") or 0.0, "min_len": more.get("minh") or 0.0}
     except (KeyError, TypeError, ValueError):
         return None
+
+
+def passes(o, s):
+    """The filters shared with the automatic rentals (1.6.9), except the 24 h graph ones
+    (see graph_ok). True when the offer is inside every range set; unset = no filter."""
+    g = lambda k: s.get(k) or 0      # noqa: E731 - settings saved before 1.6.9 lack the new keys
+    regions = set(s.get("regions") or [])
+    if regions and o.get("region") not in regions:
+        return False
+    if g("min_th") and o["th"] < g("min_th"):
+        return False
+    if g("th_max") and o["th"] > g("th_max"):
+        return False
+    price = o["price_fee"] if s["with_fee"] else o["price"]
+    if g("price_min") and price < g("price_min"):
+        return False
+    if g("hour_max") and (not o.get("hour_fee") or o["hour_fee"] > g("hour_max")):
+        return False
+    rpi = o.get("rpi")
+    if rpi is None and not s.get("allow_new", True):
+        return False
+    if rpi is not None and g("rpi_min") and rpi < g("rpi_min"):
+        return False
+    if g("perf30_min_pct") and (o.get("perf30") is None or o["perf30"] < g("perf30_min_pct")):
+        return False
+    if g("min_hours") or g("hours_max"):
+        # a length you would rent must fit the rig: [rig min, rig max] meets [min_hours, hours_max]
+        lo = max(o.get("min_len") or o.get("minh") or 0, g("min_hours"))
+        hi = min(o["maxh"] or 0, g("hours_max")) if g("hours_max") else (o["maxh"] or 0)
+        if hi < lo:
+            return False
+    return True
+
+
+def needs_graph(s):
+    return bool(s.get("last24_min_pct") or s.get("perf24_min_pct"))
+
+
+def graph_ok(o, graph, s):
+    """The 24 h filters on one offer with its graph (rig_graph()); sets o["last24"], o["perf24"]."""
+    worst, avg = autorent.graph_stats(graph, o["th"])
+    o["last24"], o["perf24"] = worst, avg
+    if s.get("last24_min_pct") and (worst is None or worst < s["last24_min_pct"]):
+        return False
+    if s.get("perf24_min_pct") and (avg is None or avg < s["perf24_min_pct"]):
+        return False
+    return True
 
 
 def matching(offers, s, favorites=(), blacklist=()):
@@ -172,9 +261,7 @@ def matching(offers, s, favorites=(), blacklist=()):
             continue
         if s["favorites_only"] and o["id"] not in favs:
             continue
-        if s["min_th"] and o["th"] < s["min_th"]:
-            continue
-        if s["min_hours"] and (o["maxh"] or 0) < s["min_hours"]:
+        if not passes(o, s):
             continue
         price = o["price_fee"] if s["with_fee"] else o["price"]
         if price <= s["threshold"]:
@@ -220,8 +307,9 @@ def message(fresh, s, unit="sats", fee_rate=0.03, more=0):
         if o.get("maxh"):
             hours = f" · hasta {o['maxh']:g} h" if not o.get("minh") else f" · de {o['minh']:g} a {o['maxh']:g} h"
         lines.append(f"{'⭐ ' if o.get('fav') else ''}{o['name']}")
+        rpi = f" · RPI {o['rpi']:.0f}" if o.get("rpi") is not None else ""
         lines.append(f"{_n(o['price_fee'])} {unit}/TH/día con el {pct} % ({_n(o['price'])} sin él)"
-                     f" · {_th(o['th'])} TH/s{hours}")
+                     f" · {_th(o['th'])} TH/s{hours}{rpi}")
         lines.append(RIG_URL.format(o["id"]))
         lines.append("")
     if more:
@@ -266,11 +354,14 @@ def dm_relays(pk, urls, log=None, wait=6, connect=nostr.WebSocket):
 class PriceAlert:
     """State and sending. `get_settings()` gives settings(); `get_market()` gives
     (rigs, error) from the dashboard's cached listing; `get_lists()` gives (favorite ids,
-    blacklisted ids); `ctx()` gives {"currency", "fee_rate", "unit", "units"}."""
+    blacklisted ids); `ctx()` gives {"currency", "fee_rate", "unit", "units"}; `graph(rig_id)`
+    gives the rig's 24 h graph (rig_graph(), for the 24 h filters; None = those filters hold
+    every alert back)."""
 
     def __init__(self, get_settings, get_market, get_lists, ctx, path=STATE_PATH, log=None,
-                 send=None, lookup=None, telegram=None):
+                 send=None, lookup=None, telegram=None, graph=None):
         self.get_settings, self.get_market, self.get_lists, self.ctx = get_settings, get_market, get_lists, ctx
+        self.graph = graph
         # telegram(text) -> (ok, error): the bot of config.json (1.6.5)
         self._telegram = telegram or (lambda text: (False, "sin bot de Telegram"))
         self.path = path
@@ -424,9 +515,36 @@ class PriceAlert:
         favs, black = self.get_lists()
         offers = [offer(r, c["currency"], c["fee_rate"], c["units"]) for r in rigs]
         below = matching(offers, s, favs, black)
+        waiting = 0
+        if needs_graph(s) and below:
+            # 1.6.9: the 24 h filters need MRR's graph of each rig: only for rigs not announced
+            # yet (an announced one stays announced while it is below), cheapest first, a few
+            # per check; the rest wait for the next check instead of being announced unchecked
+            with self.lock:
+                known = set(self.state["alerted"])
+            kept, lookups = [], 0
+            for o in below:
+                if o["id"] in known:
+                    kept.append(o)
+                    continue
+                if not self.graph or lookups >= GRAPH_LOOKUPS:
+                    waiting += 1
+                    continue
+                lookups += 1
+                try:
+                    ok = graph_ok(o, self.graph(o["id"]), s)
+                except Exception as e:      # noqa: BLE001 - one rig's graph must not stop the check
+                    self.log(f"graph of rig {o['id']}: {str(e)[:80]}")
+                    waiting += 1
+                    continue
+                if ok:
+                    kept.append(o)
+            below = kept
         with self.lock:
             fresh, new_state = step(self.state["alerted"], below, now)
         summary = {"at": int(now), "kind": "check", "below": len(below), "new": len(fresh)}
+        if waiting:
+            summary["waiting"] = waiting
         if fresh:
             listed, more = fresh[:MAX_LISTED], max(0, len(fresh) - MAX_LISTED)
             try:

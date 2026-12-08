@@ -304,6 +304,10 @@ body.nobot #hashcard{grid-column:span 12}
 .card.coll:not(.open)>h2{margin-bottom:0}
 .coll:not(.open)>h3{margin-bottom:0!important}
 .coll>.ctog:hover .chev{color:var(--accent)}
+.card h2 .bigrefresh{margin-left:12px;padding:9px 18px;font:700 14px var(--ui);letter-spacing:.5px;text-transform:none;border:1px solid var(--accent);color:var(--accent);background:rgba(247,147,26,.10);box-shadow:0 0 10px rgba(247,147,26,.22);cursor:pointer}
+.card h2 .bigrefresh:hover{background:rgba(247,147,26,.2)}
+.card h2 .bigrefresh:disabled{opacity:.6;cursor:progress}
+@media (max-width:700px){.card h2 .bigrefresh{margin:8px 0 0;width:100%;padding:11px}}
 .mktsub{border:1px solid var(--line);padding:10px 12px;margin-bottom:12px;background:rgba(10,14,24,.45)}
 .mktsub>h3{margin:0 0 10px;font:700 12px var(--display);letter-spacing:2px;text-transform:uppercase;color:var(--cyan2);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .mktsub>h3 .cnt{margin-left:auto;font:500 12px var(--mono);letter-spacing:0;text-transform:none;color:var(--muted)}
@@ -345,6 +349,7 @@ body.nobot #hashcard{grid-column:span 12}
 
 <main>
   <div class="gwview" id="gwview" style="display:none"></div>
+
   <section class="kpis">
     <div class="kpi accent"><div class="l">Hashrate gateway</div><div class="v" id="k-hash">–</div><div class="s" id="k-hash-s">suma de clientes suscritos</div></div>
     <div class="kpi"><div class="l">ASICs conectados</div><div class="v" id="k-asics">–</div><div class="s" id="k-asics-s"></div></div>
@@ -404,90 +409,13 @@ body.nobot #hashcard{grid-column:span 12}
     <div id="chart2-legend" class="legend" style="margin-top:8px"></div>
   </section>
 
-  <section class="card span12 audit-only"><i class="corner tr"></i><i class="corner bl"></i>
-    <h2><span id="v-title">Alquileres</span> <span class="right">pagado · lo que dice MRR · lo que llega al gateway</span></h2>
-    <div class="atbar ro-hide" id="at-bar">
-      <label class="switch" id="sw-at"><i></i><span id="at-label">ticket automático al terminar: apagado</span></label>
-      <label class="sub" title="Al terminar, publicar también las pruebas en el hilo de mensajes del alquiler (lo leen el dueño del rig y el soporte de MRR)"><input type="checkbox" id="at-msg"> publicar las pruebas al dueño</label>
-      <label class="sub" title="MRR pide avisar antes al dueño: un mensaje amable en el hilo del alquiler cuando a medio alquiler va claramente corto (una vez por alquiler)"><input type="checkbox" id="at-early"> avisar antes al dueño a medio alquiler</label>
-      <span class="muted" id="at-rules" style="cursor:help;border-bottom:1px dotted var(--line2)"></span>
-      <div class="atlog" id="at-log"></div>
-    </div>
-    <div id="p2h-active"></div>
-    <div id="pyb-orders"></div>
-    <div id="other-rentals"></div>
-    <div id="own-miners" class="muted" style="font-size:12.5px;margin:4px 0 8px"></div>
-    <div id="verdicts" class="muted">consultando…</div>
-  </section>
-
-  <section class="card span12 noaudit-only"><i class="corner tr"></i><i class="corner bl"></i>
-    <h2>Rentas activas <span class="tag mrrb">MRR</span> <span class="tag pyb">PyBLØCK</span></h2>
-    <div id="pyb-orders2"></div>
-    <div id="rentals"></div>
-  </section>
-
-  <section class="card span12 audit-only coll" data-k="hist"><i class="corner tr"></i><i class="corner bl"></i>
-    <h2 class="ctog">Terminados <span class="right" id="hist-info"></span></h2>
-    <div class="cbody">
-    <div id="favs" style="margin-bottom:10px"></div>
-    <div class="scroll"><table id="t-hist"><thead><tr><th></th><th>Rig</th><th>Terminó</th><th>Duró</th><th title="Hashrate contratado">Pagado</th><th>MRR dijo</th><th title="Lo que llegó al gateway en todo el alquiler">Recibido</th><th>Veredicto</th><th>Coste</th><th title="Lo que MRR te ha devuelto (Credit/Refund en tus movimientos de MRR) y qué parte es de lo que pagaste">Reembolso</th><th title="Si se abrió ticket: desde el botón del panel, marcado a mano (por ejemplo si lo abriste en la web de MRR) o aviso del ticket automático. MRR no tiene API de tickets: es un registro del panel">Ticket</th><th></th></tr></thead><tbody></tbody></table></div>
-    </div>
-  </section>
-
-  <section class="card span12 coll ro-hide" data-k="gws" id="gw-card"><i class="corner tr"></i><i class="corner bl"></i>
-    <h2 class="ctog">Tus gateways <span class="right muted" id="gwm-info" style="font:500 12px var(--mono);letter-spacing:0;text-transform:none"></span></h2>
-    <div class="cbody">
-    <div class="muted" style="font-size:12px;margin-bottom:6px">Cada gateway DATUM que tengas (otro DATUM, o cada pool de un PATUM de PyBLØCK: stratum 23334, 23335…, página de estado 7152, 7153…). El panel lo reconoce en cada alquiler por el puerto al que apunta su perfil de pool de MRR, y arriba puedes ver cada uno por separado. El principal es el que el panel ya lee; los demás necesitan su página de estado (la de su DATUM) para ver su hashrate y sus ASICs.</div>
-    <div id="gwm-list"></div>
-    <div class="gwform">
-      <input id="gwm-name" autocomplete="off" spellcheck="false" placeholder="nombre (p. ej. PATUM)" style="flex:0 1 140px">
-      <input id="gwm-hp" autocomplete="off" spellcheck="false" placeholder="stratum público host:puerto">
-      <input id="gwm-url" autocomplete="off" spellcheck="false" placeholder="página de estado http://ip:7153 (opcional)">
-      <input id="gwm-user" autocomplete="off" spellcheck="false" placeholder="usuario (admin)" style="flex:0 1 110px">
-      <input id="gwm-pass" type="password" autocomplete="new-password" placeholder="contraseña de la página" style="flex:0 1 160px">
-      <button class="small primary" id="gwm-save">Guardar</button>
-      <span class="muted" style="flex-basis:100%;font-size:11.5px">Guardar con un stratum que ya está guardado cambia solo ese (su nombre y su página; la contraseña vacía deja la que tenía). La página de estado del principal es la que el panel ya usa y no se cambia aquí.</span>
-    </div>
-    </div>
-  </section>
-
-  <section class="card span12 coll" data-k="asics"><i class="corner tr"></i><i class="corner bl"></i>
-    <h2 class="ctog">ASICs en nuestro gateway <span class="right" id="asics-info"></span></h2>
-    <div class="cbody">
-    <div class="scroll"><table id="t-clients"><thead><tr>
-      <th title="IP pública del minero (o del proxy que lo representa) y su DNS inverso">Origen</th>
-      <th title="Dirección BTC que el minero envía como usuario stratum: a ella paga la pool (propia = está en own_addresses)">Pago a</th>
-      <th title="Sufijo tras el punto en el usuario stratum (nombre del worker)">Worker</th>
-      <th title="Hashrate estimado por el gateway a partir de los shares; entre paréntesis la antigüedad de la ventana">Hashrate</th>
-      <th title="Shares aceptados (dificultad acumulada) / rechazados y % de rechazo">Shares A / R</th>
-      <th title="Dificultad actual asignada por vardiff a este cliente">Dif.</th>
-      <th title="Segundos desde el último share aceptado">Último share</th>
-      <th title="ID de la suscripción stratum y tiempo que lleva suscrito">Sesión</th>
-      <th title="User-agent del software minero · tamaño de coinbase negociado">Agente</th><th></th>
-    </tr></thead><tbody></tbody></table></div>
-    <div class="legend">
-      <span><span class="tag mrr">MRR proxy</span> rig alquilado en MiningRigRentals (llega vía su proxy)</span>
-      <span><span class="tag pyb">PyBLOCK rental</span> hashrate alquilado en PyBLØCK (worker <span class="mono">pyb…</span> si lo pediste desde aquí)</span>
-      <span><span class="tag p2h">P2Hash rental</span> rig alquilado por tramos en P2Hash desde aquí (worker <span class="mono">p2h…</span>)</span>
-      <span><span class="tag own">propia</span> paga a una dirección tuya</span>
-      <span><span class="tag foreign">ajena</span> alguien de la comunidad minando a su propia dirección</span>
-      <span><span class="tag idle">sin suscribir</span> conexión TCP abierta que nunca envió <code>mining.subscribe</code> (escáneres de puertos, sondas, clientes mal configurados)</span>
-    </div>
-    </div>
-  </section>
-
-  <section class="card span6 bot-ui"><i class="corner tr"></i><i class="corner bl"></i>
-    <h2>Historial del bot</h2>
-    <div id="actions" class="log" style="max-height:300px"></div>
-  </section>
-
   <section class="card span12 coll" data-k="mkt"><i class="corner tr"></i><i class="corner bl"></i>
-    <h2 class="ctog">Mercado Blake2B <span class="muted" style="font:500 12px var(--ui);letter-spacing:0;text-transform:none">MRR y PyBLØCK · alquilar a mano</span><span class="right" id="mkt-info"></span></h2>
+    <h2 class="ctog">Mercado Blake2B <span class="muted" style="font:500 12px var(--ui);letter-spacing:0;text-transform:none">MRR y PyBLØCK · alquilar a mano</span><span class="right" id="mkt-info"></span><button id="btn-market" class="bigrefresh" title="Vuelve a leer ahora el mercado de MRR (y los paquetes de PyBLØCK)">⟳ Actualizar mercado</button></h2>
     <div class="cbody">
     <div class="mktsub coll" data-k="mkt-mrr">
       <h3 class="ctog"><span class="tag mrrb">MRR</span> MiningRigRentals <span class="muted" style="font:500 12px var(--ui);letter-spacing:0;text-transform:none">rigs usables, más baratos primero</span><span class="cnt" id="mkt-mrr-cnt"></span></h3>
       <div class="cbody">
-    <div class="mktctl"><label style="display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="only-fav" style="width:auto"> solo ⭐</label> <label style="display:inline-flex;gap:5px;align-items:center" title="Esconder los rigs de la lista negra (siguen en ella)"><input type="checkbox" id="hide-black" style="width:auto"> ocultar 👎</label> presupuesto <input id="mkt-budget" type="number" step="0.0001" placeholder="auto"> <button id="btn-market" class="small">Actualizar</button></div>
+    <div class="mktctl"><label style="display:inline-flex;gap:5px;align-items:center"><input type="checkbox" id="only-fav" style="width:auto"> solo ⭐</label> <label style="display:inline-flex;gap:5px;align-items:center" title="Esconder los rigs de la lista negra (siguen en ella)"><input type="checkbox" id="hide-black" style="width:auto"> ocultar 👎</label> presupuesto <input id="mkt-budget" type="number" step="0.0001" placeholder="auto"></div>
     <div class="row rw" style="margin-bottom:10px">
       <label style="font:600 10px var(--ui);color:var(--muted);text-transform:uppercase;letter-spacing:1.2px">Address de cobro de lo que alquiles aquí</label>
       <input id="rent-addr" style="flex:1;min-width:260px" placeholder="vacío = la del perfil de pool de MRR" spellcheck="false">
@@ -543,6 +471,85 @@ body.nobot #hashcard{grid-column:span 12}
     </div>
   </section>
 
+  <section class="card span12 audit-only coll" data-k="hist"><i class="corner tr"></i><i class="corner bl"></i>
+    <h2 class="ctog">Terminados <span class="right" id="hist-info"></span></h2>
+    <div class="cbody">
+    <div class="scroll"><table id="t-hist"><thead><tr><th></th><th>Rig</th><th>Terminó</th><th>Duró</th><th title="Hashrate contratado">Pagado</th><th>MRR dijo</th><th title="Lo que llegó al gateway en todo el alquiler">Recibido</th><th>Veredicto</th><th>Coste</th><th title="Lo que MRR te ha devuelto (Credit/Refund en tus movimientos de MRR) y qué parte es de lo que pagaste">Reembolso</th><th title="Si se abrió ticket: desde el botón del panel, marcado a mano (por ejemplo si lo abriste en la web de MRR) o aviso del ticket automático. MRR no tiene API de tickets: es un registro del panel">Ticket</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="mktsub coll" data-k="hist-favs" style="margin:12px 0 0">
+      <h3 class="ctog">⭐ Favoritos y 👎 lista negra <span class="cnt" id="favs-cnt"></span></h3>
+      <div class="cbody"><div id="favs"></div></div>
+    </div>
+    </div>
+  </section>
+
+  <section class="card span12 audit-only coll" data-k="rent"><i class="corner tr"></i><i class="corner bl"></i>
+    <h2 class="ctog"><span id="v-title">Alquileres</span> <span class="right">pagado · lo que dice MRR · lo que llega al gateway</span></h2>
+    <div class="cbody">
+    <div class="atbar ro-hide" id="at-bar">
+      <label class="switch" id="sw-at"><i></i><span id="at-label">ticket automático al terminar: apagado</span></label>
+      <label class="sub" title="Al terminar, publicar también las pruebas en el hilo de mensajes del alquiler (lo leen el dueño del rig y el soporte de MRR)"><input type="checkbox" id="at-msg"> publicar las pruebas al dueño</label>
+      <label class="sub" title="MRR pide avisar antes al dueño: un mensaje amable en el hilo del alquiler cuando a medio alquiler va claramente corto (una vez por alquiler)"><input type="checkbox" id="at-early"> avisar antes al dueño a medio alquiler</label>
+      <span class="muted" id="at-rules" style="cursor:help;border-bottom:1px dotted var(--line2)"></span>
+      <div class="atlog" id="at-log"></div>
+    </div>
+    <div id="p2h-active"></div>
+    <div id="pyb-orders"></div>
+    <div id="other-rentals"></div>
+    <div id="own-miners" class="muted" style="font-size:12.5px;margin:4px 0 8px"></div>
+    <div id="verdicts" class="muted">consultando…</div>
+    </div>
+  </section>
+
+  <section class="card span12 noaudit-only coll" data-k="rent"><i class="corner tr"></i><i class="corner bl"></i>
+    <h2 class="ctog">Rentas activas <span class="tag mrrb">MRR</span> <span class="tag pyb">PyBLØCK</span></h2>
+    <div class="cbody">
+    <div id="pyb-orders2"></div>
+    <div id="rentals"></div>
+    </div>
+  </section>
+
+  <section class="card span12 coll ro-hide" data-k="gws" id="gw-card"><i class="corner tr"></i><i class="corner bl"></i>
+    <h2 class="ctog">Tus gateways <span class="right muted" id="gwm-info" style="font:500 12px var(--mono);letter-spacing:0;text-transform:none"></span></h2>
+    <div class="cbody">
+    <div class="muted" style="font-size:12px;margin-bottom:6px">Cada gateway DATUM que tengas (otro DATUM, o cada pool de un PATUM de PyBLØCK: stratum 23334, 23335…, página de estado 7152, 7153…). El panel lo reconoce en cada alquiler por el puerto al que apunta su perfil de pool de MRR, y arriba puedes ver cada uno por separado. El principal es el que el panel ya lee; los demás necesitan su página de estado (la de su DATUM) para ver su hashrate y sus ASICs.</div>
+    <div id="gwm-list"></div>
+    <div class="gwform">
+      <input id="gwm-name" autocomplete="off" spellcheck="false" placeholder="nombre (p. ej. PATUM)" style="flex:0 1 140px">
+      <input id="gwm-hp" autocomplete="off" spellcheck="false" placeholder="stratum público host:puerto">
+      <input id="gwm-url" autocomplete="off" spellcheck="false" placeholder="página de estado http://ip:7153 (opcional)">
+      <input id="gwm-user" autocomplete="off" spellcheck="false" placeholder="usuario (admin)" style="flex:0 1 110px">
+      <input id="gwm-pass" type="password" autocomplete="new-password" placeholder="contraseña de la página" style="flex:0 1 160px">
+      <button class="small primary" id="gwm-save">Guardar</button>
+      <span class="muted" style="flex-basis:100%;font-size:11.5px">Guardar con un stratum que ya está guardado cambia solo ese (su nombre y su página; la contraseña vacía deja la que tenía). La página de estado del principal es la que el panel ya usa y no se cambia aquí.</span>
+    </div>
+    </div>
+  </section>
+
+  <section class="card span12 coll" data-k="asics"><i class="corner tr"></i><i class="corner bl"></i>
+    <h2 class="ctog">ASICs en nuestro gateway <span class="right" id="asics-info"></span></h2>
+    <div class="cbody">
+    <div class="scroll"><table id="t-clients"><thead><tr>
+      <th title="IP pública del minero (o del proxy que lo representa) y su DNS inverso">Origen</th>
+      <th title="Dirección BTC que el minero envía como usuario stratum: a ella paga la pool (propia = está en own_addresses)">Pago a</th>
+      <th title="Sufijo tras el punto en el usuario stratum (nombre del worker)">Worker</th>
+      <th title="Hashrate estimado por el gateway a partir de los shares; entre paréntesis la antigüedad de la ventana">Hashrate</th>
+      <th title="Shares aceptados (dificultad acumulada) / rechazados y % de rechazo">Shares A / R</th>
+      <th title="Dificultad actual asignada por vardiff a este cliente">Dif.</th>
+      <th title="Segundos desde el último share aceptado">Último share</th>
+      <th title="ID de la suscripción stratum y tiempo que lleva suscrito">Sesión</th>
+      <th title="User-agent del software minero · tamaño de coinbase negociado">Agente</th><th></th>
+    </tr></thead><tbody></tbody></table></div>
+    <div class="legend">
+      <span><span class="tag mrr">MRR proxy</span> rig alquilado en MiningRigRentals (llega vía su proxy)</span>
+      <span><span class="tag pyb">PyBLOCK rental</span> hashrate alquilado en PyBLØCK (worker <span class="mono">pyb…</span> si lo pediste desde aquí)</span>
+      <span><span class="tag p2h">P2Hash rental</span> rig alquilado por tramos en P2Hash desde aquí (worker <span class="mono">p2h…</span>)</span>
+      <span><span class="tag own">propia</span> paga a una dirección tuya</span>
+      <span><span class="tag foreign">ajena</span> alguien de la comunidad minando a su propia dirección</span>
+      <span><span class="tag idle">sin suscribir</span> conexión TCP abierta que nunca envió <code>mining.subscribe</code> (escáneres de puertos, sondas, clientes mal configurados)</span>
+    </div>
+    </div>
+  </section>
+
   <section class="card span12 coll ro-hide" data-k="alerts" id="pa-card" style="display:none"><i class="corner tr"></i><i class="corner bl"></i>
     <h2 class="ctog">Avisos de hashrate barato <span class="muted" style="font:500 12px var(--ui);letter-spacing:0;text-transform:none">Nostr · Telegram</span> <span class="right muted" id="pa-info" style="font:500 12px var(--mono);letter-spacing:0;text-transform:none"></span></h2>
     <div class="cbody">
@@ -555,12 +562,25 @@ body.nobot #hashcard{grid-column:span 12}
       <label>Nostr: tu npub (quien recibe los avisos por Nostr; vacía = sin Nostr)<input id="pa-to" autocomplete="off" spellcheck="false" placeholder="npub1…"></label>
       <label class="chk"><input type="checkbox" id="pa-tg"> Telegram: avisar por el bot <span class="muted" id="pa-tg-st"></span></label>
       <label class="chk"><input type="checkbox" id="pa-fee"> comparar con la comisión de MRR incluida</label>
-      <label>TH/s mínimos (opcional)<input id="pa-minth" type="number" min="0" step="any" placeholder="0 = cualquiera"></label>
-      <label>Horas mínimas que se puede alquilar (opcional)<input id="pa-minh" type="number" min="0" step="any" placeholder="0 = cualquiera"></label>
       <label>Mirar cada (minutos)<input id="pa-int" type="number" min="1" max="1440" step="1"></label>
       <label class="chk"><input type="checkbox" id="pa-online"> solo rigs en línea</label>
       <label class="chk"><input type="checkbox" id="pa-favs"> solo mis favoritos ⭐</label>
       <label>Relays (uno por línea)<textarea id="pa-relays" spellcheck="false"></textarea></label>
+    </div>
+    <div class="ar-sub">Filtros: solo avisa de las ofertas que cumplen todos (vacío o 0 = sin filtro)</div>
+    <div class="pa-grid" id="pa-filters">
+      <label>RPI mínimo<input id="pa-rpi_min" type="number" min="0" step="any" placeholder="p. ej. 90"></label>
+      <label title="Con o sin la comisión de MRR, igual que el precio objetivo"><span>Precio mín. (<span class="pa-unit">sats</span>/TH/día)</span><input id="pa-price_min" type="number" min="0" step="any"></label>
+      <label><span><span class="pa-unit">sats</span>/h máx. (con fee)</span><input id="pa-hour_max" type="number" min="0" step="any"></label>
+      <label>Hashrate mín. (TH/s)<input id="pa-min_th" type="number" min="0" step="any"></label>
+      <label>Hashrate máx. (TH/s)<input id="pa-th_max" type="number" min="0" step="any"></label>
+      <label title="El peor tramo de la gráfica de 24 h de MRR, frente a lo anunciado">Últimas 24 h: nunca por debajo de (%)<input id="pa-last24_min_pct" type="number" min="0" max="200" step="any"></label>
+      <label>Perf 24 h mín. (%)<input id="pa-perf24_min_pct" type="number" min="0" max="200" step="any"></label>
+      <label>Perf 30 min mín. (%)<input id="pa-perf30_min_pct" type="number" min="0" max="200" step="any"></label>
+      <label title="El rig tiene que dejarse alquilar al menos este tiempo">Horas mín.<input id="pa-min_hours" type="number" min="0" step="any"></label>
+      <label title="Lo que alquilarías como mucho: no avisa de rigs cuyo mínimo es mayor">Horas máx. (cuánto alquilar)<input id="pa-hours_max" type="number" min="0" step="any"></label>
+      <label class="chk"><input type="checkbox" id="pa-allow_new"> también rigs nuevos (sin RPI)</label>
+      <label class="wide">Regiones (ninguna marcada = todas)<div class="chips" id="pa-regions"></div></label>
     </div>
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
       <button class="small" id="pa-save">Guardar</button>
@@ -620,6 +640,11 @@ body.nobot #hashcard{grid-column:span 12}
     <div id="ar-res" style="margin-top:10px"></div>
     <div id="ar-log" style="margin-top:10px"></div>
     </div>
+  </section>
+
+  <section class="card span6 bot-ui"><i class="corner tr"></i><i class="corner bl"></i>
+    <h2>Historial del bot</h2>
+    <div id="actions" class="log" style="max-height:300px"></div>
   </section>
 
   <section class="card span12 coll" data-k="logs"><i class="corner tr"></i><i class="corner bl"></i>
@@ -966,7 +991,8 @@ $('#btn-plan').onclick = async()=>{ const p=$('#plan'); p.style.display='block';
 $('#cfg').oninput = ()=>{ $('#cfg').dataset.dirty='1'; };
 $('#cfg').onsubmit = async ev=>{ ev.preventDefault(); const fd=new FormData(ev.target); const body={}; for(const [k,v] of fd.entries()) body[k]=v;
   try{ const r=await api('/api/config',body); toast('Guardado: '+Object.keys(r.applied).join(', ')); delete $('#cfg').dataset.dirty; refresh(); }catch(e){ toast(e.message,true);} };
-$('#btn-market').onclick = loadMarket;
+$('#btn-market').onclick = async ev=>{ const b=ev.currentTarget; b.disabled=true; b.textContent='⟳ Actualizando…';
+  try{ await loadMarket(); } finally { b.disabled=false; b.textContent='⟳ Actualizar mercado'; } };
 $('#only-fav').onchange = loadMarket;
 $('#hide-black').onchange = loadMarket;
 $('#rent-addr').oninput = ()=>{ $('#rent-addr').dataset.dirty='1'; };
@@ -985,7 +1011,12 @@ function paFill(v){
   $('#pa-sw').className='switch'+(on?' on':''); $('#pa-label').textContent='avisos: '+(on?'encendidos':'apagados');
   document.querySelectorAll('.pa-unit').forEach(e=>e.textContent=(state&&state.labels&&state.labels.unit)||'sats');
   const set=(id,val)=>{ const e=$(id); if(!e.dataset.dirty) e.value=val; };
-  set('#pa-to', s.recipient||''); set('#pa-thr', s.threshold||''); set('#pa-minth', s.min_th||''); set('#pa-minh', s.min_hours||'');
+  set('#pa-to', s.recipient||''); set('#pa-thr', s.threshold||'');
+  PA_NUM.forEach(k=>set('#pa-'+k, s[k]?s[k]:''));   // 1.6.9: the filters of the automatic rentals
+  if(!$('#pa-allow_new').dataset.dirty) $('#pa-allow_new').checked=s.allow_new!==false;
+  const regs=[...new Set([...(v.regions_seen||[]), ...(s.regions||[])])].sort(), rbox=$('#pa-regions');
+  if(!rbox.dataset.dirty) rbox.innerHTML=regs.length?regs.map(r=>`<label><input type="checkbox" value="${esc(r)}" ${(s.regions||[]).includes(r)?'checked':''}> ${flag(r)}</label>`).join(''):'<span class="muted">(abre el mercado para ver las regiones)</span>';
+  rbox.onchange=()=>rbox.dataset.dirty='1';
   set('#pa-int', s.interval_min||5); set('#pa-relays', (s.relays||[]).join('\n'));
   // 1.6.9: a box ticked but not saved yet is not undone by the refresh every minute
   [['#pa-fee',s.with_fee],['#pa-online',s.online_only],['#pa-favs',s.favorites_only],['#pa-tg',s.telegram]].forEach(([id,on])=>{ if(!$(id).dataset.dirty) $(id).checked=!!on; });
@@ -1003,15 +1034,18 @@ function paFill(v){
   $('#pa-res').innerHTML=h;
 }
 async function loadAlerts(){ try{ paFill(await api('/api/alerts')); }catch(e){ /* read-only or off */ } }
-['#pa-to','#pa-thr','#pa-minth','#pa-minh','#pa-int','#pa-relays'].forEach(id=>{ const e=$(id); if(e) e.addEventListener('input',()=>e.dataset.dirty='1'); });
+const PA_NUM=['rpi_min','price_min','hour_max','min_th','th_max','last24_min_pct','perf24_min_pct','perf30_min_pct','min_hours','hours_max'];
+['#pa-to','#pa-thr','#pa-int','#pa-relays',...PA_NUM.map(k=>'#pa-'+k)].forEach(id=>{ const e=$(id); if(e) e.addEventListener('input',()=>e.dataset.dirty='1'); });
 function paBody(){ return {recipient:$('#pa-to').value.trim(), threshold:$('#pa-thr').value||0, with_fee:$('#pa-fee').checked,
-  min_th:$('#pa-minth').value||0, min_hours:$('#pa-minh').value||0, interval_min:$('#pa-int').value||5,
-  online_only:$('#pa-online').checked, favorites_only:$('#pa-favs').checked, relays:$('#pa-relays').value, telegram:$('#pa-tg').checked}; }
+  interval_min:$('#pa-int').value||5,
+  online_only:$('#pa-online').checked, favorites_only:$('#pa-favs').checked, relays:$('#pa-relays').value, telegram:$('#pa-tg').checked,
+  ...Object.fromEntries(PA_NUM.map(k=>[k,$('#pa-'+k).value||0])), allow_new:$('#pa-allow_new').checked,
+  regions:[...document.querySelectorAll('#pa-regions input:checked')].map(x=>x.value)}; }
 $('#pa-tg-chat').addEventListener('input',()=>$('#pa-tg-chat').dataset.dirty='1');
 $('#pa-tg-save').onclick=async()=>{ try{ const v=await api('/api/alerts/telegram',{token:$('#pa-tg-token').value.trim(), chat_id:$('#pa-tg-chat').value.trim()});
   $('#pa-tg-token').value=''; delete $('#pa-tg-chat').dataset.dirty; paFill(Object.assign({enabled:true},v)); toast(v.telegram&&v.telegram.configured?'Bot de Telegram guardado':'Bot de Telegram quitado'); }catch(e){ toast(e.message,true); } };
-function paClean(){ ['#pa-to','#pa-thr','#pa-minth','#pa-minh','#pa-int','#pa-relays','#pa-fee','#pa-online','#pa-favs','#pa-tg'].forEach(id=>delete $(id).dataset.dirty); }
-['#pa-fee','#pa-online','#pa-favs'].forEach(id=>$(id).addEventListener('change',()=>$(id).dataset.dirty='1'));
+function paClean(){ ['#pa-to','#pa-thr','#pa-int','#pa-relays','#pa-fee','#pa-online','#pa-favs','#pa-tg','#pa-allow_new','#pa-regions',...PA_NUM.map(k=>'#pa-'+k)].forEach(id=>delete $(id).dataset.dirty); }
+['#pa-fee','#pa-online','#pa-favs','#pa-allow_new'].forEach(id=>$(id).addEventListener('change',()=>$(id).dataset.dirty='1'));
 // 1.6.9: the Telegram box saves itself (it was undone by the refresh before anyone pressed Save)
 $('#pa-tg').addEventListener('change',async ev=>{ const on=ev.target.checked; ev.target.dataset.dirty='1';
   try{ const v=await api('/api/alerts',{telegram:on}); delete ev.target.dataset.dirty; paFill(Object.assign({enabled:true},v)); toast(on?'Telegram: avisaré también por el bot':'Telegram: sin avisos por el bot'); }
@@ -1146,7 +1180,9 @@ async function loadAutorent(){ try{ arFill(await api('/api/autorent')); }catch(e
 
 // ---------------------------------------------------------------- collapsible sections
 // Title only by default; each section's open/closed state is remembered in this browser.
-const COLL_KEY='mrrcc.coll.';
+// 1.6.9: new layout: everything starts closed except the market (and MRR's list inside it); the
+// key changed so the new defaults show once, then each section remembers what you leave it.
+const COLL_KEY='mrrcc.coll2.', COLL_OPEN=new Set(['mkt','mkt-mrr']);
 const COLL_ON_OPEN={logs:()=>loadLogs(), alerts:()=>loadAlerts(), autorent:()=>loadAutorent()};
 function collGet(k){ try{ return localStorage.getItem(COLL_KEY+k); }catch(e){ return null; } }
 function collSet(k,v){ try{ localStorage.setItem(COLL_KEY+k, v?'1':'0'); }catch(e){} }
@@ -1158,7 +1194,7 @@ document.querySelectorAll('.coll').forEach(c=>{
   const first=t.firstChild; if(first&&first.nodeType===3) ti.appendChild(first); t.insertBefore(ti,t.firstChild);
   t.setAttribute('role','button'); t.tabIndex=0;
   const set=open=>{ c.classList.toggle('open',open); t.setAttribute('aria-expanded',String(open)); };
-  set(collGet(k)==='1');
+  const saved=collGet(k); set(saved===null?COLL_OPEN.has(k):saved==='1');
   const toggle=()=>{ const open=!c.classList.contains('open'); set(open); collSet(k,open); if(open&&COLL_ON_OPEN[k]) COLL_ON_OPEN[k](); };
   t.addEventListener('click',ev=>{ if(ev.target.closest('button,input,select,textarea,label,a')) return; toggle(); });
   t.addEventListener('keydown',ev=>{ if((ev.key==='Enter'||ev.key===' ')&&ev.target===t){ ev.preventDefault(); toggle(); } });
@@ -1327,6 +1363,7 @@ async function loadHistory(){
     `<a class="tag" style="margin:2px 4px;color:var(--warn);border-color:rgba(255,210,63,.5)" href="https://www.miningrigrentals.com/rigs/${esc(f.rig_id)}" target="_blank" rel="noopener" title="${f.rentals?f.rentals+' alquiler(es) cumplidos, media '+Math.round(f.avg_pct)+'%':'marcado a mano'}">★ ${esc(f.rig_name||f.rig_id)}</a>`).join('')
     : '<span class="muted">Aún no hay favoritos: un rig entra solo cuando un alquiler suyo termina cumpliendo, o marcándolo con ☆ en el mercado.</span>';
   const BL=hist.blacklist||[];
+  $('#favs-cnt').textContent=`${(hist.favorites||[]).length} ⭐ · ${BL.length} 👎`;
   $('#favs').innerHTML += '<div style="margin-top:6px"><span class="muted" style="font-size:12px;letter-spacing:1.5px;text-transform:uppercase">Lista negra</span> '+(BL.length ? BL.map(b=>
     `<span class="tag black" style="margin:2px 4px" title="${esc(blackWhy(b))}"><a href="https://www.miningrigrentals.com/rigs/${esc(b.rig_id)}" target="_blank" rel="noopener" style="color:inherit">👎 ${esc(b.rig_name||b.rig_id)}</a> <button class="thumb on" data-unblack="${esc(b.rig_id)}" title="Quitar de la lista negra" style="font-size:12px">✕</button></span>`).join('')
     : `<span class="muted">Vacía: entra solo un rig cuyo alquiler termina con carita triste (menos del ${hist.blacklist_pct||95} % de lo pagado) o al que le abres ticket; o a mano con 👎 en el mercado.</span>`)+'</div>';

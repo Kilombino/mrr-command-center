@@ -1583,7 +1583,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/alerts":
                 if not ALERT[0] or c_ro():
                     return self._json({"enabled": False})
-                return self._json(dict(ALERT[0].view(), enabled=True, telegram=telegram_view()))
+                return self._json(dict(ALERT[0].view(), enabled=True, telegram=telegram_view(),
+                                       regions_seen=autorent_regions()))
             if url.path == "/api/market":
                 b = q.get("budget", [None])[0]
                 return self._json(market_view(float(b) if b else None))
@@ -1681,12 +1682,14 @@ class Handler(BaseHTTPRequestHandler):
                     elif self.path == "/api/alerts/regenerate":
                         ALERT[0].regenerate()
                     elif self.path == "/api/alerts/check":
-                        return self._json(dict(ok=True, result=ALERT[0].check(), telegram=telegram_view(), **ALERT[0].view()))
+                        return self._json(dict(ok=True, result=ALERT[0].check(), telegram=telegram_view(),
+                                               regions_seen=autorent_regions(), **ALERT[0].view()))
                     else:
                         return self._json({"error": "not found"}, 404)
                 except (RuntimeError, ValueError) as e:
                     return self._json({"ok": False, "error": str(e)}, 400)
-                return self._json(dict(ok=True, telegram=telegram_view(), **ALERT[0].view()))
+                return self._json(dict(ok=True, telegram=telegram_view(), regions_seen=autorent_regions(),
+                                       **ALERT[0].view()))
             if self.path.startswith("/api/autorent"):
                 if not AUTORENT[0]:
                     return self._json({"ok": False, "error": "automatic rentals are off here"}, 400)
@@ -1910,7 +1913,8 @@ def main():
         # next to config.json (MRR_DATA_DIR in the packaged app), so updates keep the key
         ALERT[0] = alerts_mod.PriceAlert(alert_settings, alert_market, alert_lists, alert_ctx,
                                          path=os.path.join(os.path.dirname(mrr_bot.CONFIG_PATH), "price_alert.json"),
-                                         telegram=lambda text: mrr_bot.telegram_send(cfg(), text))
+                                         telegram=lambda text: mrr_bot.telegram_send(cfg(), text),
+                                         graph=lambda rid: rig_graph(rid, 24, 48))
         threading.Thread(target=ALERT[0].loop, daemon=True, name="price alerts").start()
         AUTORENT[0] = autorent_mod.AutoRent(
             os.path.join(os.path.dirname(mrr_bot.CONFIG_PATH), "autorent.json"), autorent_settings, autorent_market,
