@@ -305,7 +305,7 @@ again to clear it), and rentals the automatic ticket acted on show as "aviso aut
 
 ### Price alerts by Nostr
 
-The "Avisos de precio (Nostr)" section, at the end before the logs, sends you a private
+The "Avisos de hashrate barato" section, after the ASICs, sends you a private
 Nostr message (NIP-17: a gift-wrapped, NIP-44-encrypted direct message) when a rig on MRR's
 market costs less than your threshold, in the dashboard's unit per TH per day, with MRR's
 fee included unless you untick it. Any NIP-17 client shows it as a DM (Amethyst, 0xchat,
@@ -314,8 +314,13 @@ panel's own Nostr key, created when you switch the alerts on and kept in
 `price_alert.json` (600, gitignored); the section shows its npub so you can follow it, and
 "Regenerar" makes a new one.
 
-Filters: minimum TH/s, minimum rentable hours, online only (default) and only ⭐
-favourites; blacklisted rigs are never announced. Every check (5 minutes by default) sends
+Filters: online only (default) and only ⭐ favourites, plus the same ranges as the
+automatic rentals (all off when empty or 0): minimum RPI (and whether rigs with no RPI
+yet count), minimum price (same basis as the threshold), maximum price per hour with
+the fee, minimum and maximum TH/s, the worst stretch and the average of the last 24 h
+(MRR's graph of the rig, looked up only for rigs about to be announced, a few per
+check), last 30 minutes, minimum and maximum hours you would rent, and regions (none
+ticked = all). Blacklisted rigs are never announced. Every check (5 minutes by default) sends
 at most one message, listing the rigs that newly crossed; a rig is announced once while it
 stays below and again only after it went back above (or left the market) and crossed
 again, also across restarts. A message no relay accepts is retried at the next check, and
@@ -329,11 +334,14 @@ in read-only mode.
 ### Layout
 
 The sticky header (gateway, **total gateway hashrate**, pool and shares, MRR balance,
-last update) and the top of the page (KPIs, charts, the comparison and the active
-rentals) are always shown. Finished rentals, the gateway's ASICs, the market (with MRR
-and PyBLØCK, and inside PyBLØCK its packages and P2Hash, each folding on its own) and
-the logs are collapsible sections, closed by default: click the title. Each browser
-remembers which ones are open (`localStorage`; the page works the same without it).
+last update) and the top of the page (KPIs, charts and the comparison) are always shown.
+Below them, top to bottom: the market (with a big "Actualizar mercado" button in its
+title; MRR and PyBLØCK, and inside PyBLØCK its packages and P2Hash, each folding on its
+own), finished rentals (favourites ⭐ and blacklist 👎 in their own list at the end), the
+active rentals, your gateways, the gateway's ASICs, the cheap-hashrate alerts, the
+automatic rentals and the logs. Each is a collapsible section: click the title. They
+start closed except the market, open with MRR's list inside; each browser remembers
+which ones you leave open (`localStorage`; the page works the same without it).
 
 ### Smaller changes
 
@@ -419,6 +427,8 @@ Keys marked *market* decide which rigs the market card lists (and the upstream b
 | `price_alert.recipient` | `""` | your npub (or hex key) |
 | `price_alert.threshold` / `with_fee` | 0 / true | unit per TH per day; compare with MRR's fee included |
 | `price_alert.min_th` / `min_hours` / `online_only` / `favorites_only` | 0 / 0 / true / false | filters |
+| `price_alert.rpi_min` / `allow_new` / `price_min` / `hour_max` / `th_max` / `hours_max` | 0 / true / 0 / 0 / 0 / 0 | filters shared with the automatic rentals (0 = none) |
+| `price_alert.last24_min_pct` / `perf24_min_pct` / `perf30_min_pct` / `regions` | 0 / 0 / 0 / [] | same, in % of the advertised hashrate; regions empty = all |
 | `price_alert.interval_min` | 5 | minutes between checks |
 | `price_alert.relays` | relay.kilombino.com, nos.lol, relay.primal.net | where the messages go (plus your kind 10050 inbox relays) |
 | `audit.enabled` | true | record gateway samples and show the rental audit |

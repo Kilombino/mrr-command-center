@@ -31,7 +31,7 @@ def rig(rid, sat_th_day, th=100.0, online=True, status="available", maxh=24, min
     return {"id": rid, "name": f"rig {rid}", "online": online, "status": {"status": status},
             "maxhours": maxh, "minhours": minh,
             "price": {"type": unit, "BTC": {"price": f"{per_unit:.12f}", "enabled": enabled}},
-            "hashrate": {"advertised": {"hash": th, "type": "th"}}}
+            "hashrate": {"advertised": {"hash": th, "type": "th"}}, "rpi": 100}
 
 
 class Settings(unittest.TestCase):
@@ -369,3 +369,123 @@ class Dashboard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def rig2(rid, sat_th_day, rpi=100, region="EU", last30=None, th=100.0, maxh=24, minh=3, **kw):
+    """rig() with the extra fields the 1.6.9 filters look at (RPI, region, last 30 min, price per hour)."""
+    r = rig(rid, sat_th_day, th=th, maxh=maxh, minh=minh, **kw)
+    r["region"] = region
+    if rpi is None:
+        r.pop("rpi")            # a new rig: no RPI yet
+    else:
+        r["rpi"] = rpi
+    if last30 is not None:
+        r["hashrate"]["last_30min"] = {"hash": last30, "type": "th"}
+    r["price"]["BTC"]["hour"] = f"{sat_th_day / 1e8 * th / 24:.12f}"
+    return r
+
+
+class SharedFilters(unittest.TestCase):
+    """1.6.9: the alerts take the filters of the automatic rentals; unset = no filter."""
+
+    def ids(self, rigs, default_new=False, **over):
+        if not default_new:
+            over.setdefault("allow_new", True)      # keep the new rig in, to see each other filter
+        s = alerts.settings({"price_alert": dict({"threshold": 5000}, **over)})
+        return [o["id"] for o in alerts.matching([alerts.offer(r, "BTC", 0.03, mrr_bot.UNIT) for r in rigs], s)]
+
+    def setUp(self):
+        self.rigs = [rig2(1, 1000, rpi=99, region="EU", last30=100),
+                     rig2(2, 1500, rpi=70, region="USA-East", last30=40, th=300),
+                     rig2(3, 2000, rpi=None, region="EU", last30=100, maxh=6),
+                     rig2(4, 2500, rpi=95, region="Asia", last30=95, minh=48, maxh=96)]
+
+    def test_defaults_change_nothing(self):
+        s = alerts.settings({})
+        self.assertFalse(s["allow_new"])                                     # new rigs off by default
+        self.assertEqual((s["rpi_min"], s["price_min"], s["hour_max"], s["th_max"], s["hours_max"], s["regions"]),
+                         (0.0, 0.0, 0.0, 0.0, 0.0, []))
+        self.assertEqual(self.ids(self.rigs, default_new=True), ["1", "2", "4"])       # only the new rig is left out
+
+    def test_each_filter(self):
+        self.assertEqual(self.ids(self.rigs, rpi_min=90, allow_new=True), ["1", "3", "4"])  # new rig kept (allow_new)
+        self.assertEqual(self.ids(self.rigs, rpi_min=90, allow_new=False), ["1", "4"])
+        self.assertEqual(self.ids(self.rigs, allow_new=False), ["1", "2", "4"])
+        self.assertEqual(self.ids(self.rigs, price_min=1500 * 1.03), ["2", "3", "4"])  # same basis as the threshold
+        self.assertEqual(self.ids(self.rigs, price_min=1600, with_fee=False), ["3", "4"])
+        self.assertEqual(self.ids(self.rigs, th_max=200), ["1", "3", "4"])
+        self.assertEqual(self.ids(self.rigs, min_th=200), ["2"])
+        self.assertEqual(self.ids(self.rigs, perf30_min_pct=90), ["1", "3", "4"])
+        self.assertEqual(self.ids(self.rigs, regions=["EU", "Asia"]), ["1", "3", "4"])
+        # per hour with the fee: 1 ≈ 4292, 2 ≈ 19312, 3 ≈ 8583, 4 ≈ 10729
+        self.assertEqual(self.ids(self.rigs, hour_max=9000), ["1", "3"])
+        self.assertEqual(self.ids(self.rigs, hour_max=15000), ["1", "3", "4"])
+        # how long you would rent: the rig's [min, max] must meet [min_hours, hours_max]
+        self.assertEqual(self.ids(self.rigs, min_hours=12), ["1", "2", "4"])
+        self.assertEqual(self.ids(self.rigs, hours_max=24), ["1", "2", "3"])
+        self.assertEqual(self.ids(self.rigs, min_hours=12, hours_max=24), ["1", "2"])
+
+    def test_clean(self):
+        c = alerts.clean({"rpi_min": "90", "price_min": "", "hour_max": 0, "th_max": "250", "hours_max": "12",
+                          "last24_min_pct": "80", "perf24_min_pct": 95, "perf30_min_pct": "",
+                          "allow_new": "false", "regions": ["EU", "EU", "Asia"]})
+        self.assertEqual((c["rpi_min"], c["price_min"], c["th_max"], c["hours_max"], c["last24_min_pct"]),
+                         (90.0, 0.0, 250.0, 12.0, 80.0))
+        self.assertFalse(c["allow_new"])
+        self.assertEqual(c["regions"], ["EU", "Asia"])
+        for bad in ({"perf24_min_pct": 201}, {"rpi_min": -1}, {"th_max": "x"}, {"min_th": 300, "th_max": 200},
+                    {"min_hours": 24, "hours_max": 12}, {"price_min": 3000, "threshold": 2000}):
+            with self.assertRaises(ValueError):
+                alerts.clean(bad)
+
+    def test_message_shows_rpi(self):
+        s = alerts.settings({"price_alert": {"threshold": 2500}})
+        o = dict(alerts.offer(self.rigs[0], "BTC", 0.03, mrr_bot.UNIT), fav=False)
+        self.assertIn(" · RPI 99", alerts.message([o], s, "Spamsuits", 0.03))
+
+
+class GraphFilters(unittest.TestCase):
+    """1.6.9: last 24 h filters look MRR's graph up only for rigs about to be announced."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.cfg = {"price_alert": {"enabled": True, "threshold": 2500, "telegram": True, "last24_min_pct": 80},
+                    "telegram": {"token": "123456:" + "A" * 35, "chat_id": "42"}}
+        self.sent, self.asked = [], []
+        self.graphs = {"1": [100, 95, 90], "2": [100, 50, 100], "3": [None, 99, 100]}
+        self.market = [rig2(1, 1000), rig2(2, 1100), rig2(3, 1200)]
+
+    def make(self, graph=True):
+        def g(rid):
+            self.asked.append(rid)
+            return {"th": self.graphs.get(rid, [])}
+        return alerts.PriceAlert(lambda: alerts.settings(self.cfg), lambda: (self.market, None),
+                                 lambda: ([], []), lambda: CTX, path=os.path.join(self.d, "pa.json"), log=lambda m: None,
+                                 send=FakeRelays(), lookup=lambda pk, urls: [],
+                                 telegram=lambda text: (self.sent.append(text) or True, None), graph=g if graph else None)
+
+    def test_worst_stretch_and_no_second_lookup(self):
+        pa = self.make()
+        r = pa.check(now=1000)
+        self.assertEqual(sorted(r["rigs"]), ["1", "3"])                       # rig 2 fell to 50 %
+        self.assertEqual(self.asked, ["1", "2", "3"])
+        self.asked.clear()
+        self.assertEqual(pa.check(now=1300)["new"], 0)
+        self.assertEqual(self.asked, ["2"])                                   # announced ones are not looked up again
+        self.cfg["price_alert"].update(last24_min_pct=0, perf24_min_pct=97)   # average: 1 = 95 %, 3 = 99.5 %
+        self.asked.clear()
+        pa2 = self.make()
+        pa2.state["alerted"] = {}
+        self.assertEqual(pa2.check(now=1600)["rigs"], ["3"])
+
+    def test_lookup_cap_and_no_graph(self):
+        self.market = [rig2(i, 1000 + i) for i in range(1, 13)]
+        self.graphs = {str(i): [100] for i in range(1, 13)}
+        pa = self.make()
+        r = pa.check(now=1000)
+        self.assertEqual((r["new"], r["waiting"]), (alerts.GRAPH_LOOKUPS, 12 - alerts.GRAPH_LOOKUPS))
+        self.assertEqual(pa.check(now=1300)["new"], 12 - alerts.GRAPH_LOOKUPS)   # the rest on the next check
+        r = self.make(graph=False)
+        r.state["alerted"] = {}
+        out = r.check(now=1600)
+        self.assertEqual((out["new"], out["waiting"]), (0, 12))                # never announced unchecked

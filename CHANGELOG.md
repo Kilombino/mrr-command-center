@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.9 (8 Dec 2026)
+
+- **New page order.** Under the comparison: the market (open, with MRR's list open inside and a
+  big "Actualizar mercado" button in its title), finished rentals (favourites and blacklist in
+  their own collapsible list at the end), active rentals, your gateways, the ASICs, the
+  cheap-hashrate alerts, the automatic rentals and the logs. Every one of them folds, active
+  rentals too; all start closed except the market (the remembered state starts over once).
+- **Cheap-hashrate alerts take the filters of the automatic rentals:** minimum RPI (with or
+  without new rigs), minimum price, maximum per hour with the fee, TH/s range, last 24 h worst
+  stretch and average, last 30 min, hours range and regions. Empty = no filter. New rigs (no RPI
+  yet) are left out unless "también rigs nuevos" is ticked, as in the automatic rentals. The
+  alert lists the rig's RPI.
+- Price alerts: the Telegram box saves itself when ticked, and the refresh every minute no
+  longer undoes boxes ticked but not saved yet.
+
 ## 1.6.8 (30 Nov 2026)
 
 - **Cheap-hashrate alerts: Nostr and Telegram are tested on their own.** "Enviar prueba" became two

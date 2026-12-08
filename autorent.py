@@ -134,6 +134,13 @@ def rig_info(r, currency, fee_rate, units):
     st = r.get("status") or {}
     if not p.get("enabled") or st.get("status") != "available" or not r.get("online"):
         return None
+    return rig_numbers(r, currency, fee_rate, units)
+
+
+def rig_numbers(r, currency, fee_rate, units):
+    """rig_info() without the "can it be rented now" test (the price alerts use it too, 1.6.9).
+    None when the rig has no usable price."""
+    p = (r.get("price") or {}).get(currency) or {}
     hr = r.get("hashrate") or {}
     adv = _th(hr.get("advertised") or {})
     try:
