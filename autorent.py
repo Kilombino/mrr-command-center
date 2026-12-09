@@ -42,11 +42,12 @@ DEFAULTS = {
     "daily_budget": 0.0,      # unit, rolling 24 h
     "max_per_rental": 0.0,    # unit, fee included
     "max_concurrent": 1,
-    "interval_min": 5,
+    "interval_min": 1,
 }
 NUMS = ("th_min", "th_max", "last24_min_pct", "rpi_min", "perf24_min_pct", "perf30_min_pct", "price_min",
         "price_max", "hour_max", "hours_min", "hours_max", "daily_budget", "max_per_rental")
 GRAPH_LOOKUPS = 8            # MRR graph calls per pass at most (only when a 24 h filter is set)
+RECENT_S = 600               # a rental just made holds its slot this long even before MRR lists it
 SIM_REPEAT_S = 6 * 3600      # a simulated pick of the same rig is logged again only after this
 LOG_MAX = 300
 
@@ -347,9 +348,12 @@ class AutoRent:
         if rigs is None:
             return {"skipped": f"sin mercado: {err}"}
         c = self.ctx()
+        mrr_busy = {str(x) for x in self.get_busy()}
         with self.lock:
-            running = self.running(now)
-            busy = set(self.get_busy()) | {e["rig"] for e in running}
+            # an automatic rental holds a slot while MRR still lists it as running (one that ended
+            # or was cancelled early frees it), or for RECENT_S after renting, until MRR shows it
+            running = [e for e in self.running(now) if str(e["rig"]) in mrr_busy or now - e["at"] < RECENT_S]
+            busy = mrr_busy | {e["rig"] for e in running}
             spent = self.spent_24h(now)
         ev = evaluate(s, rigs, c, self.graph, busy, self.get_black(), spent, len(running))
         mode = "real" if real else "sim"

@@ -112,17 +112,19 @@ class Runner(unittest.TestCase):
         self.s = S(enabled=True, simulate=False, max_concurrent=2)
         self.market = [rig(1, 2000), rig(2, 2100), rig(3, 2200)]
         self.rented, self.notices, self.offs = [], [], []
+        self.mrr_busy = set()
         self.ro = False
         self.rent_fn = self.ok_rent
         self.t = [1_000_000.0]
 
     def ok_rent(self, rid, hours, max_cost):
         self.rented.append((rid, hours, max_cost))
+        self.mrr_busy.add(str(rid))
         return {"rental": {"id": 9000 + len(self.rented)}, "worker": f"mrr{9000 + len(self.rented)}"}
 
     def make(self):
         return autorent.AutoRent(os.path.join(self.d, "autorent.json"), lambda: self.s, lambda: (self.market, None),
-                                 lambda: set(), lambda: [], lambda: CTX, None,
+                                 lambda: set(self.mrr_busy), lambda: [], lambda: CTX, None,
                                  lambda *a: self.rent_fn(*a), self.notices.append, read_only=lambda: self.ro,
                                  switch_off=self.offs.append, precheck_error=dashboard.PrecheckError,
                                  log=lambda m: None, clock=lambda: self.t[0])
@@ -157,7 +159,18 @@ class Runner(unittest.TestCase):
         self.assertEqual(self.make().check()["rented"], [])
         # after they end, it rents again, and never the same rig twice at the same time
         self.t[0] += 7 * 3600
+        self.mrr_busy.clear()
         self.assertEqual(self.make().check()["rented"], ["1", "2"])
+
+    def test_rental_ended_early_in_mrr_frees_its_slot(self):
+        a = self.make()
+        self.assertEqual(a.check()["rented"], ["1", "2"])
+        self.t[0] += 300                                          # just rented, not in MRR's list yet
+        self.mrr_busy.clear()
+        self.assertEqual(a.check()["rented"], [])                 # still holds its slots
+        self.t[0] += 600                                          # MRR shows rig 1 ended early, 2 running
+        self.mrr_busy.add("2")
+        self.assertEqual(a.check()["rented"], ["1"])
 
     def test_daily_budget_rolls(self):
         one = autorent.evaluate(self.s, self.market[:1], CTX)["plan"][0]["cost"]
@@ -166,6 +179,7 @@ class Runner(unittest.TestCase):
         a = self.make()
         self.assertEqual(a.check()["rented"], ["1"])
         self.t[0] += 7 * 3600                                     # ended, but the 24 h are not over
+        self.mrr_busy.clear()
         self.assertEqual(a.check()["rented"], [])
         self.t[0] += 18 * 3600
         self.assertEqual(a.check()["rented"], ["1"])

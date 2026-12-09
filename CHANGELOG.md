@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Automatic rentals react faster:** a pass every minute by default (was 5), on MRR's listing
+  no older than a minute.
+- **A slot frees when MRR says the rental ended:** an automatic rental holds a slot while MRR
+  lists it as running (or for 10 minutes after renting, until MRR shows it), not for all the
+  hours it was rented for, so one that ends or is cancelled early no longer blocks new ones.
+
 ## 1.6.9 (8 Dec 2026)
 
 - **New page order.** Under the comparison: the market (open, with MRR's list open inside and a

@@ -1361,7 +1361,7 @@ def autorent_notify(text):
 
 def autorent_market():
     s = autorent_settings()
-    return market_rigs(max(60, int(s["interval_min"]) * 60 - 5))
+    return market_rigs(min(55, max(20, int(s["interval_min"]) * 60 - 5)))
 
 
 def autorent_regions():
