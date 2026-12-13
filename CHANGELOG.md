@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.7.0 (13 Dec 2026)
+
+- **The panel finds your DATUM.** `detect.py` looks for the DATUM gateways installed next to it:
+  the platform tells it which apps keep a `datum_gateway_config.json` (stratum and API ports,
+  admin password) and the panel also knows the Umbrel store apps by name: DATUM CONVOY, Horizon's
+  DATUM (blake2b) (stratum 23339), Paul's Datum (BLAKE2b) and its Companion, PyBLØCK's CAROUSEL,
+  CHIRP and WAVICLES (and their fallbacks), and the SHA-256 ones, shown with a warning and never
+  used on their own. Each one's status page and stratum port are checked (a `mining.subscribe`).
+  With one usable gateway (or only one with miners on it) the panel reads it as its main gateway
+  without asking; "Tus gateways" lists them all with "Usar como principal" and "Guardar con mi
+  host…" (the saved gateway takes the app's status page and password from the server, never from
+  the browser). A gateway set by hand is never replaced; the platform's own wiring
+  (`MRR_GATEWAY_URL`) still wins. The main gateway shows its stratum port, which also tells
+  apart MRR pool profiles that mine elsewhere.
+- **What your hashrate earns.** New card with the expected sats per day for the hashrate
+  reaching the gateway now and over the last 6 hours, and for your MRR rentals against what they
+  cost per day with MRR's fee (through `alt_price`). Each audited rental shows the sats expected
+  over the whole rental (for what arrives, or what was paid for until it is measured) against
+  its cost, as a percentage. From a mempool.space-compatible API, default
+  https://mempool.kilombino.com (changeable in the card, `earnings.mempool_url`): difficulty from
+  `/api/v1/mining/hashrate/3d`, average reward of the last 144 blocks from
+  `/api/v1/mining/reward-stats/144`, the tip from `/api/blocks/tip/height`, read at most every
+  15 minutes. sats per TH/s per day = 1e12 × 86400 / (difficulty × 2^32) × average block reward:
+  an expected value, labelled as an estimate.
+- **Six languages.** The interface (and the sign-in page) is in English, Spanish, Portuguese,
+  French, German and Italian: from the browser's languages, English otherwise, or chosen in the
+  header (remembered in the browser). The Spanish text stays the message id; `www/i18n/<lang>.json`
+  hold the translations, `www/i18n.js` translates the static page and the server's messages
+  (also those with values in them), and `tools/i18n_extract.py` lists every id. The text of MRR
+  tickets stays in English, for MRR's support.
+- **Automatic rentals react faster:** a pass every minute by default (was 5), on MRR's listing
+  no older than a minute.
+- **Automatic rentals react faster:** a pass every minute by default (was 5), on MRR's listing
+  no older than a minute.
+- **A slot frees when MRR says the rental ended:** an automatic rental holds a slot while MRR
+  lists it as running (or for 10 minutes after renting, until MRR shows it), not for all the
+  hours it was rented for, so one that ends or is cancelled early no longer blocks new ones.
+
 ## 1.6.9 (8 Dec 2026)
 
 - **New page order.** Under the comparison: the market (open, with MRR's list open inside and a
