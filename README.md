@@ -30,7 +30,12 @@ every rental against what the gateway really receives.
   their web), renting on **P2Hash** (PyBLØCK's market on Nostr, paid per tranche only while
   the hash arrives), and hashrate from other markets detected on the gateway.
 - **Gateway**: every ASIC connected to your DATUM gateway (address, worker, hashrate,
-  shares, kick button) and the gateway's log.
+  shares, kick button) and the gateway's log. Packaged for Umbrel or StartOS, the DATUM apps
+  installed next to it are found and the only one is used.
+- **Earnings estimate**: the sats a day the hashrate reaching your gateway is expected to
+  earn, and each rental's expected sats against what it cost, from a mempool API.
+- **Six languages**: English, Spanish, Portuguese, French, German and Italian, from the
+  browser or chosen at the top.
 
 No dependencies beyond Python 3.10+ and the standard library. Screenshots below have
 addresses, IPs, rental numbers and balances masked.
@@ -375,6 +380,36 @@ the stratum port MRR connects to is the forwarded one, not the local one.
 `launcher/mrr-command-center.sh` opens the dashboard as a standalone window (Chromium app
 mode); `install.sh` adds a desktop entry for it.
 
+### DATUM gateways found next to the panel (1.7.0)
+
+Packaged for Umbrel, the app's start hook lists every installed app that keeps a
+`datum_gateway_config.json` (DATUM CONVOY, Horizon's DATUM (blake2b), Paul's Datum
+(BLAKE2b) and Companion, PyBLØCK's CAROUSEL, CHIRP, WAVICLES…) with its stratum port, API
+port, admin password and container; on StartOS, Datum Gateway and Datum (BLAKE2b) Companion
+are optional dependencies. The panel checks each status page and stratum port and reads the
+only usable one (or the only one with miners) as its main gateway; the others are listed in
+**Tus gateways** to use instead, or to save with your public host. DATUM's own pages do not
+show the stratum port: it comes from the app's config. A gateway set by hand is never
+replaced. Elsewhere, give the panel a hints file (`MRR_DATUM_HINTS`, a JSON list of
+`{id, name, stratum_port, api_url, password}`) or set the gateway by hand as before.
+
+### Earnings estimate (1.7.0)
+
+From a mempool.space-compatible API (`earnings.mempool_url`, default
+https://mempool.kilombino.com, read at most every 15 minutes): the difficulty and the average
+reward of the last 144 blocks give the expected sats per TH/s and day,
+`1e12 × 86400 / (difficulty × 2^32) × average reward`. The card shows it for the hashrate
+arriving now and over the last 6 hours, and for your MRR rentals against their daily cost;
+each audited rental shows its expected sats against its cost. Costs are in MRR's coin and are
+compared in sats through `alt_price`; without it only the sats are shown. It is an expected
+value: solo mining pays it only on average, a pool smooths it and keeps its fee.
+
+### Languages (1.7.0)
+
+The Spanish text is the message id (`T('…')` in the page); `www/i18n/<lang>.json` translate it.
+`python3 tools/i18n_extract.py --missing` lists what a language lacks, and the tests fail
+while any id is untranslated. Corrections and new languages are welcome.
+
 ## Config reference
 
 Keys marked *market* decide which rigs the market card lists (and the upstream bot rents); keys marked *bot* only matter for the upstream bot.
@@ -409,6 +444,8 @@ Keys marked *market* decide which rigs the market card lists (and the upstream b
 | `rent_address` | `""` | payout address for rentals made from the dashboard, `""` = profile's |
 | `coin_label` / `unit_label` | `BTC` / `sats` | names shown for MRR's currency and its 1e-8 unit |
 | `alt_price` | `{}` | optional second price unit: `label`, `url`, `path`, `invert` |
+| `earnings.enabled` / `earnings.mempool_url` | true / `https://mempool.kilombino.com` | earnings estimate and the mempool API it reads |
+| `datum_detect` | false | look for the known Umbrel DATUM apps also outside a packaged install |
 | `pyblock.enabled` | true | show PyBLØCK packages and allow manual orders |
 | `pyblock.api` | `https://b.pyblock.xyz:8443/api/market/v1.php` | PyBLØCK Market API base |
 | `pyblock.gateway.host/port` | | public stratum of your DATUM gateway (required to order) |
@@ -465,10 +502,14 @@ p2hash.py         P2Hash renter: listings, requests, tranche payments, caps
 alerts.py         price alerts by private Nostr message (NIP-17)
 nostr.py          minimal Nostr in the standard library (BIP-340, NIP-44, NIP-17, NIP-19, NWC, WebSocket)
 tickets.py        evidence text for MRR tickets and the automatic notice
+detect.py         the DATUM gateways installed next to the panel (hints, known apps, probes)
+earnings.py       expected earnings from a mempool API
+tools/            i18n_extract.py: the translatable message ids
 tests/            unit tests (python3 -m unittest discover -s tests)
 audit.py          rental audit: gateway samples, verdicts, per-rental worker, history, favourites
 mrr_bot.py        MRR API client (and the upstream bot, off by default)
 www/index.html    dashboard UI (single file, no build step)
+www/i18n.js       translations at run time; www/i18n/<lang>.json the dictionaries
 www/img/          logo, favicon and login cover
 docs/img/         screenshots for this README (personal data masked)
 systemd/          mrr-dashboard.service (+ the upstream bot's units)
@@ -489,7 +530,8 @@ price_alert.json  the panel's Nostr key for price alerts and which rigs were ann
   programs against the same key with different state files.
 - MRR applies a renter fee on top of the rig price (3 % at the time of writing,
   `fee_rate`); the dashboard includes it in costs and hourly prices.
-- The dashboard UI text is in Spanish for now. Pull requests translating it are welcome.
+- The source text of the UI is Spanish; the six languages come from `www/i18n/`. The ticket
+  text for MRR's support is always English.
 - Run the scripts with `python3 -I` (as the units do) so nothing in the working
   directory can shadow standard modules.
 

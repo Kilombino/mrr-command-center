@@ -1,9 +1,9 @@
 // MRR Command Center — translations (1.7.0).
 //
 // The panel was written in Spanish, and the Spanish text stays the message id (gettext
-// style): T('Guardar') is "Guardar" in Spanish and whatever /i18n/<lang>.json says in the
+// style): T("Guardar") is "Guardar" in Spanish and whatever /i18n/<lang>.json says in the
 // other languages, English when a language lacks a message. Placeholders are {name}:
-// T('quedan {h} h', {h: 5}). Static HTML is translated once at start, text node by text node
+// a message 'quedan {h} h' is called with {h: 5}. Static HTML is translated once at start, text node by text node
 // plus the title / placeholder / aria-label attributes (I18N.start). Messages the server
 // sends in Spanish (errors and notes) go through tsrv(), which also matches the ones with
 // values in them ("no se pudo leer tus alquileres de MRR: {err}").

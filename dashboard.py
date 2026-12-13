@@ -2091,6 +2091,7 @@ def main():
                                 analyse=pyb_analyse, on_finish=p2h_finished)
         P2H[0].start()
     threading.Thread(target=detect_loop, daemon=True, name="detect gateways").start()
+    threading.Thread(target=lambda: EARN.view(cfg()), daemon=True, name="earnings").start()   # first read now
     threading.Thread(target=gateway_loop, daemon=True).start()
     threading.Thread(target=others_loop, daemon=True, name="other gateways").start()
     if not c.get("read_only"):
