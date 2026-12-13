@@ -19,6 +19,7 @@ Where the facts come from:
 
 Nothing here writes anything; the dashboard decides what to adopt.
 """
+import concurrent.futures
 import json
 import os
 import re
@@ -216,8 +217,8 @@ def detect(hints, probe_known=False, page=probe_page, stratum=probe_stratum):
     names). `api_url` is the first of its addresses that answered. Passwords stay inside:
     `password` is returned for the dashboard and never sent to the browser (see public())."""
     hinted = {h["id"] for h in hints}
-    out = []
-    for c in candidates(hints, probe_known):
+
+    def one(c):
         url, info = "", None
         for u in c["api_urls"]:
             info = page(u)
@@ -225,17 +226,23 @@ def detect(hints, probe_known=False, page=probe_page, stratum=probe_stratum):
                 url = u
                 break
         if not url and c["id"] not in hinted:
-            continue                           # a known app that is not here
+            return None                        # a known app that is not here
         st_ok = bool(url and c["stratum_port"] and stratum(host_of(url), c["stratum_port"]))
-        out.append({"id": c["id"], "name": c["name"], "store": c["store"], "version": c["version"],
-                    "chain": c["chain"], "stratum_port": c["stratum_port"],
-                    "api_url": url or (c["api_urls"][0] if c["api_urls"] else ""),
-                    "user": c["user"], "password": c["password"], "has_password": bool(c["password"]),
-                    "page_ok": bool(url), "stratum_ok": st_ok,
-                    "subscriptions": (info or {}).get("subscriptions", 0),
-                    "hashrate_th": (info or {}).get("hashrate_th", 0.0),
-                    "source": "hint" if c["id"] in hinted else "probe"})
-    return out
+        return {"id": c["id"], "name": c["name"], "store": c["store"], "version": c["version"],
+                "chain": c["chain"], "stratum_port": c["stratum_port"],
+                "api_url": url or (c["api_urls"][0] if c["api_urls"] else ""),
+                "user": c["user"], "password": c["password"], "has_password": bool(c["password"]),
+                "page_ok": bool(url), "stratum_ok": st_ok,
+                "subscriptions": (info or {}).get("subscriptions", 0),
+                "hashrate_th": (info or {}).get("hashrate_th", 0.0),
+                "source": "hint" if c["id"] in hinted else "probe"}
+
+    # in parallel: a name that does not resolve or an address with nothing behind it takes
+    # seconds, and there are a dozen known apps to try
+    cands = candidates(hints, probe_known)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        res = list(ex.map(one, cands))
+    return [r for r in res if r]
 
 
 def usable(found):
