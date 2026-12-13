@@ -30,6 +30,8 @@ import p2hash as p2h_mod  # noqa: E402
 import alerts as alerts_mod  # noqa: E402
 import autorent as autorent_mod  # noqa: E402
 import gateways as gw_mod  # noqa: E402
+import detect as detect_mod  # noqa: E402
+import earnings as earn_mod  # noqa: E402
 
 WWW = os.path.join(HERE, "www")
 HISTORY_PATH = os.path.join(HERE, "history.json")
@@ -83,7 +85,7 @@ P2H_PREFIX = ["p2h"]
 ALERT = [None]            # alerts.PriceAlert (price alerts by Nostr DM)
 AUTORENT = [None]         # autorent.AutoRent (automatic rentals, 1.6.5)
 LOGIN_HTML = """<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MRR Command Center</title><link rel="icon" href="/favicon.png">
+<title>MRR Command Center</title><link rel="icon" href="/favicon.png"><script src="/i18n.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@500;600&family=JetBrains+Mono&display=swap">
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;color:#dfe7f5;font:16px Rajdhani,system-ui,sans-serif;background:#05070d;
 background-image:radial-gradient(900px 500px at 15% -10%,rgba(247,147,26,.18),transparent 60%),radial-gradient(800px 500px at 90% 10%,rgba(25,215,255,.15),transparent 60%),linear-gradient(rgba(25,215,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(25,215,255,.05) 1px,transparent 1px);background-size:auto,auto,42px 42px,42px 42px}
@@ -96,8 +98,10 @@ button{width:100%;padding:11px;border:0;background:linear-gradient(135deg,#f7931
 .err{color:#ff3b5c;font-size:13px;margin-bottom:10px;min-height:1em}
 .cover{display:block;width:72%;margin:0 auto 18px;border-radius:50%;box-shadow:0 0 40px rgba(25,215,255,.35),0 0 60px rgba(247,147,26,.25)}</style></head>
 <body><form method="post" action="/login"><img class="cover" src="/img/cover.jpg" alt=""><h1>MRR <span>Command Center</span></h1><p>Blake2B &middot; DATUM gateway &middot; alquileres</p>
-<div class="err">{{msg}}</div><input type="password" name="password" placeholder="contrase&ntilde;a del dashboard" autofocus autocomplete="current-password"><button type="submit">Entrar</button></form></body></html>"""
-STATIC = {"/img/cover.jpg": ("img/cover.jpg", "image/jpeg"), "/img/logo-96.png": ("img/logo-96.png", "image/png"),
+<div class="err">{{msg}}</div><input type="password" name="password" placeholder="contrase&ntilde;a del dashboard" autofocus autocomplete="current-password"><button type="submit">Entrar</button></form><script>I18N.start()</script></body></html>"""
+I18N_RE = re.compile(r"^/i18n/([a-z]{2})\.(js|json)$")
+STATIC = {"/i18n.js": ("i18n.js", "application/javascript; charset=utf-8"),
+          "/img/cover.jpg": ("img/cover.jpg", "image/jpeg"), "/img/logo-96.png": ("img/logo-96.png", "image/png"),
           "/img/logo-192.png": ("img/logo-192.png", "image/png"), "/favicon.png": ("img/favicon.png", "image/png")}
 cache = {"mrr": {"at": 0, "data": None, "error": None}, "gateway": {"at": 0, "data": None, "error": None},
          "gw": {}}     # the other gateways (1.6.0): {key: {"at", "data", "error"}}
@@ -778,6 +782,139 @@ def gateways_view(c):
     return lst, {"gateways": gw_mod.public(lst, status), "gw_views": views}
 
 
+# ----------------------------------------------------------------------------- detected DATUMs (1.7.0)
+DETECTED = {"at": 0, "found": [], "error": None}
+DETECT_EVERY = 600
+_detect_lock = threading.Lock()
+
+
+def _is_packaged():
+    return os.environ.get("MRR_PACKAGED", "") not in ("", "0", "false")
+
+
+def env_gateway():
+    """True when the platform wires the main gateway in by itself (MRR_GATEWAY_URL, or a
+    DATUM config file mounted at MRR_DATUM_CONFIG): then detection only shows, never adopts."""
+    path = os.environ.get("MRR_DATUM_CONFIG") or ""
+    return bool(os.environ.get("MRR_GATEWAY_URL") or (path and os.path.isfile(path)))
+
+
+def is_default_gateway(g):
+    """No gateway set yet: none, or the built-in placeholder a first start writes."""
+    g = g or {}
+    return not g.get("url") or (g.get("url") == GATEWAY["url"] and not g.get("password") and not g.get("detected"))
+
+
+def detect_gateways(adopt=True):
+    """Look for the DATUM gateways next to the panel (detect.py) and, when the platform does
+    not wire one in, adopt the only usable one as the main gateway. Packaged panels also probe
+    the known Umbrel apps; a panel installed by hand only reads hints it is given."""
+    with _detect_lock:
+        try:
+            found = detect_mod.detect(detect_mod.load_hints(),
+                                      probe_known=_is_packaged() or bool(cfg().get("datum_detect")))
+            err = None
+        except Exception as e:
+            found, err = [], str(e)[:160]
+        with lock:
+            DETECTED.update(at=time.time(), found=found, error=err)
+        if adopt and found and not env_gateway():
+            try:
+                with open(mrr_bot.CONFIG_PATH) as f:
+                    cur = json.load(f).get("gateway")
+                g = detect_mod.choose(found, None if is_default_gateway(cur) else cur)
+                if g:
+                    write_config_key("gateway", detect_mod.api_of(g))
+                    print(f"[gateway: using the detected DATUM {g['id']} at {g['api_url']}]", flush=True)
+                    threading.Thread(target=poll_gateway, daemon=True).start()
+            except Exception as e:
+                mrr_bot.log_once("adopting a detected gateway failed", e)
+        return found
+
+
+def detect_loop():
+    while True:
+        detect_gateways()
+        time.sleep(DETECT_EVERY)
+
+
+def detected_view(c):
+    """The detected gateways for the browser (no passwords), which one is the main gateway,
+    and a host to suggest for their public stratum (the one your other gateways use)."""
+    with lock:
+        found = list(DETECTED["found"])
+        at, err = DETECTED["at"], DETECTED["error"]
+    main = c.get("gateway") or {}
+    saved = pyb_mod.settings(c)["gateways"]
+    host = next((g["host"] for g in saved if g.get("host")), "")
+    return {"detected": detect_mod.public(found, main.get("detected")), "detect_at": at, "detect_error": err,
+            "detect_host": host, "detect_locked": env_gateway(),
+            "main_gateway": {"name": main.get("name") or "", "stratum_port": int(main.get("stratum_port") or 0),
+                             "detected": main.get("detected") or "", "url": main.get("url") or ""}}
+
+
+def use_detected(gid, host=""):
+    """"use": make a detected gateway the main one (the panel reads its status page).
+    "save": keep it among your gateways too, with its public stratum host:port."""
+    with lock:
+        g = next((x for x in DETECTED["found"] if x["id"] == gid), None)
+    if not g:
+        raise RuntimeError("ese gateway ya no aparece: busca otra vez")
+    if not g["page_ok"]:
+        raise RuntimeError("su página de estado no contesta desde aquí")
+    if host is None:
+        if env_gateway():
+            raise RuntimeError("el gateway principal lo fija la plataforma (StartOS o la app de Umbrel)")
+        write_config_key("gateway", detect_mod.api_of(g))
+        threading.Thread(target=poll_gateway, daemon=True).start()
+        return {"ok": True}
+    if not g["stratum_port"]:
+        raise RuntimeError("no se sabe su puerto stratum: guárdalo a mano")
+    api = {"url": g["api_url"], "user": g.get("user") or "admin", "password": g.get("password") or ""}
+    main = cfg().get("gateway") or {}
+    r = edit_pyblock_gateways("add", f"{host.strip()}:{g['stratum_port']}", g["name"],
+                              None if main.get("detected") == g["id"] else api)
+    if main.get("detected") == g["id"]:
+        r = edit_pyblock_gateways("primary", f"{host.strip()}:{g['stratum_port']}")
+    return dict(r, ok=True)
+
+
+EARN = earn_mod.Earnings()
+
+
+def earnings_view(c):
+    return EARN.view(c, background=True)
+
+
+def rental_estimates(rows, c):
+    """{rental id: estimate} for the audited rentals: expected sats over the whole rental for
+    the TH/s that reach the gateway (what was paid for while nothing is measured yet), and
+    its cost in sats of BTC when the panel has a second unit (alt_price) to convert MRR's coin."""
+    spd = ((earnings_view(c) or {}).get("network") or {}).get("sats_per_th_day")
+    if not spd:
+        return {}
+    rate = alt_rate()[0]
+    by_id = {str(r["id"]): r for r in (((mrr_overview()[0] or {}).get("rentals")) or [])}
+    out = {}
+    for r in rows:
+        m = by_id.get(str(r["id"])) or {}
+        a = r.get("analysis") or {}
+        measured = a.get("delivered_th") is not None
+        th = a["delivered_th"] if measured else r.get("advertised_th")
+        hours = m.get("length_h") or r.get("length_h")
+        out[str(r["id"])] = dict(earn_mod.rental(th, hours, m.get("paid"), c.get("fee_rate"), rate, spd),
+                                 basis="measured" if measured else "advertised", th=th, hours=hours)
+    return out
+
+
+def set_earnings(body):
+    url = earn_mod.clean_url(body.get("mempool_url"))
+    write_config_key("earnings.mempool_url", url)
+    if "enabled" in body:
+        write_config_key("earnings.enabled", bool(body.get("enabled")))
+    return earnings_view(cfg())
+
+
 _profile_pools = {}      # MRR pool profile id -> (read at, (host, port) of its first pool)
 PROFILE_POOL_TTL = 600
 
@@ -1433,7 +1570,7 @@ def telegram_view(c=None):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "mrr-dashboard/1.6.9"
+    server_version = "mrr-dashboard/1.7.0"
 
     def log_message(self, fmt, *args):
         # 1.6.6: args[0] is an HTTPStatus (not a str) when the server logs an error, e.g. a HEAD
@@ -1502,6 +1639,24 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _i18n(self, lang, ext):
+        path = os.path.join(WWW, "i18n", lang + ".json")
+        if not os.path.isfile(path):
+            return self._json({"error": "not found"}, 404)
+        with open(path, "rb") as f:
+            raw = f.read()
+        if ext == "js":
+            body = b"window.I18N_DICT=window.I18N_DICT||{};window.I18N_DICT[" + json.dumps(lang).encode() + b"]=" + raw + b";\n"
+            ctype = "application/javascript; charset=utf-8"
+        else:
+            body, ctype = raw, "application/json; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
+
     def _file(self, name, ctype):
         path = os.path.join(WWW, name)
         if not os.path.isfile(path):
@@ -1519,6 +1674,10 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         if url.path in STATIC:
             return self._file(*STATIC[url.path])
+        m = I18N_RE.match(url.path)
+        if m:
+            # 1.7.0: translations, before signing in too (the sign-in page uses them)
+            return self._i18n(m.group(1), m.group(2))
         if url.path == "/login":
             # 1.6.6: a bookmark or password manager opening /login while already logged in got
             # {"error": "not found"}: go to the panel if there is a session, else the login page.
@@ -1558,6 +1717,8 @@ class Handler(BaseHTTPRequestHandler):
                     "labels": {"coin": c.get("coin_label") or "BTC", "unit": c.get("unit_label") or "sats",
                                "alt": (c.get("alt_price") or {}).get("label")},
                     "alt_rate": alt_rate()[0],
+                    "earnings": earnings_view(c),
+                    **detected_view(c),
                     "pyblock": PYB[0].view() if PYB[0] else {"enabled": False},
                     "p2hash": p2h_view() if P2H[0] else {"enabled": False},
                     **_others_split(),
@@ -1572,9 +1733,11 @@ class Handler(BaseHTTPRequestHandler):
                 v = AUDIT[0].view(rows)
                 lst = gw_mod.listing(cfg())
                 tagged = {str(r["id"]): r for r in tag_rentals(rows, lst, AUDIT[0].pools())}
+                est = rental_estimates(v["rentals"], cfg())
                 for r in v["rentals"]:
                     t = tagged.get(str(r["id"])) or {}
                     r["pool"], r["gw"] = t.get("pool", ""), t.get("gw")
+                    r["estimate"] = est.get(str(r["id"]))
                 return self._json(dict(v, enabled=True, mrr_error=mrr_err))
             if url.path == "/api/autorent":
                 if not AUTORENT[0] or c_ro():
@@ -1649,7 +1812,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             c = cfg()
             if c.get("read_only") and (self.path in ("/api/bot", "/api/config", "/api/rent", "/api/rent-address",
-                                                     "/api/pyblock/order", "/api/pyblock/cancel", "/api/pyblock/gateways", "/api/gateways", "/api/tickets/settings", "/api/own-workers",
+                                                     "/api/pyblock/order", "/api/pyblock/cancel", "/api/pyblock/gateways", "/api/gateways",
+                                                     "/api/gateways/detected", "/api/earnings", "/api/tickets/settings", "/api/own-workers",
                                                      "/api/tickets/mark")
                                      or self.path.startswith(("/api/p2hash/", "/api/alerts", "/api/autorent")) or (
                     self.path == "/api/extend" and not body.get("quote_only"))):
@@ -1755,6 +1919,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(dict(ok=True, **manual_rent(body["rig"], body["hours"])))
             if self.path == "/api/extend":
                 return self._json(dict(ok=True, **extend_rental(body["rental"], body["hours"], body.get("quote_only", False))))
+            if self.path == "/api/gateways/detected":
+                act = str(body.get("action") or "")
+                if act == "rescan":
+                    detect_gateways()
+                    return self._json(dict(ok=True, **detected_view(cfg())))
+                if act in ("use", "save"):
+                    host = None
+                    if act == "save":
+                        host = str(body.get("host") or "").strip()
+                        if not host:
+                            raise RuntimeError("escribe tu IP pública o dominio (el host del stratum)")
+                    r = use_detected(str(body.get("id") or ""), host)
+                    return self._json(dict(r, **detected_view(cfg())))
+                return self._json({"error": "unknown action"}, 400)
+            if self.path == "/api/earnings":
+                try:
+                    return self._json({"ok": True, "earnings": set_earnings(body)})
+                except ValueError as e:
+                    return self._json({"ok": False, "error": str(e)}, 400)
             if self.path == "/api/gateways":
                 return self._json(dict(ok=True, **edit_pyblock_gateways(
                     str(body.get("action") or ""), str(body.get("gateway") or ""), str(body.get("name") or ""),
@@ -1907,6 +2090,7 @@ def main():
         P2H[0] = p2h_mod.P2Hash(HERE, cfg, measure=p2h_measure, notify=mrr_bot.telegram, address_fn=p2h_address,
                                 analyse=pyb_analyse, on_finish=p2h_finished)
         P2H[0].start()
+    threading.Thread(target=detect_loop, daemon=True, name="detect gateways").start()
     threading.Thread(target=gateway_loop, daemon=True).start()
     threading.Thread(target=others_loop, daemon=True, name="other gateways").start()
     if not c.get("read_only"):

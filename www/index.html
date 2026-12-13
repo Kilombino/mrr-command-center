@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MRR Command Center</title>
+<script src="/i18n.js"></script>
 <link rel="icon" href="/favicon.png">
 <meta property="og:image" content="/img/cover.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -133,6 +134,14 @@ button.p2hbtn:hover{box-shadow:0 0 18px rgba(255,122,217,.6);color:#fff}
 .gwview button.on{border-color:var(--accent);color:var(--accent);box-shadow:0 0 10px rgba(247,147,26,.35)}
 .gwrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 0;border-bottom:1px solid var(--line2);font-size:12.5px}
 .gwrow .gn{font:700 13px var(--ui);min-width:120px}
+.gwd{margin:2px 0 12px;padding:8px 10px;border:1px dashed var(--line2);background:rgba(25,215,255,.03)}
+.gwd h3{margin:0 0 4px;font:600 11px var(--ui);letter-spacing:1.4px;text-transform:uppercase;color:var(--cyan2)}
+.gwd .gwrow:last-child{border-bottom:0}
+.langsel{font:600 12px var(--ui);letter-spacing:.6px;padding:4px 6px;background:rgba(10,14,24,.8);color:var(--muted);border:1px solid var(--line2);width:auto}
+.earn .big{font:700 26px var(--display);color:var(--ok);text-shadow:0 0 14px rgba(60,245,154,.45);margin:4px 0 2px}
+.earn .ln{font-size:13px;margin-top:6px}.earn .ln b{color:var(--text)}
+.earn .note{font-size:11.5px;color:var(--dim);margin-top:10px}
+.vest{color:var(--muted)}.vest b.pg{color:#3cf59a}.vest b.pr{color:#ff3b5c}.vest b.py{color:#ffd23f}
 .gwform{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;font-size:12.5px}
 .gwform input{width:auto;flex:1 1 160px;min-width:120px;font:500 12px var(--mono);padding:5px 8px}
 .tag.gwt{color:var(--cyan);border-color:rgba(25,215,255,.4)}
@@ -265,7 +274,6 @@ body.ro .ro-note{display:block!important}
 body.noaudit .audit-only{display:none}
 body:not(.noaudit) .noaudit-only{display:none}
 body.nobot .bot-ui{display:none!important}
-body.nobot #hashcard{grid-column:span 12}
 .vexp{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font:500 12.5px var(--mono)}
 .vexp b{color:#fff}.vexp .got{color:var(--accent2)}
 .addr{font:500 11.5px var(--mono);color:var(--muted);word-break:break-all}
@@ -343,6 +351,7 @@ body.nobot #hashcard{grid-column:span 12}
     <span class="pill" id="p-bal">saldo MRR: …</span>
     <span class="pill bot-ui" id="p-timer">bot: …</span>
     <span class="pill" id="p-upd">actualizado: …</span>
+    <select id="lang-sel" class="langsel nomask" aria-label="Idioma" title="Idioma"></select>
     <button class="small hidebtn" id="btn-hide" title="Tapa direcciones de cobro, gateways (host:puerto), IPs, workers y números de alquiler en todo el panel, para hacer capturas. Se recuerda en este navegador.">🙈 ocultar datos</button>
   </div>
 </header>
@@ -362,6 +371,16 @@ body.nobot #hashcard{grid-column:span 12}
   <section class="card span8" id="hashcard"><i class="corner tr"></i><i class="corner bl"></i>
     <h2>Hashrate recibido <span class="right" id="chart-info"></span></h2>
     <canvas id="chart" height="200"></canvas>
+  </section>
+
+  <section class="card span4 earn" id="earn-card"><i class="corner tr"></i><i class="corner bl"></i>
+    <h2>Lo que gana tu hashrate <span class="right muted" id="earn-info" style="font:500 11px var(--mono);letter-spacing:0;text-transform:none">estimación</span></h2>
+    <div id="earn" class="muted">consultando…</div>
+    <details style="margin-top:10px" class="ro-hide">
+      <summary>API de mempool</summary>
+      <div class="row rw" style="margin-top:8px"><input id="earn-url" autocomplete="off" spellcheck="false" placeholder="https://mempool.kilombino.com"><button class="small" id="earn-save">Guardar</button></div>
+      <div class="muted" style="font-size:11.5px;margin-top:4px">Cualquier API compatible con mempool.space de la cadena BTC (BLAKE2b). Se consulta como mucho cada 15 min.</div>
+    </details>
   </section>
 
   <section class="card span4 bot-ui"><i class="corner tr"></i><i class="corner bl"></i>
@@ -408,6 +427,7 @@ body.nobot #hashcard{grid-column:span 12}
     <canvas id="chart2" height="240"></canvas>
     <div id="chart2-legend" class="legend" style="margin-top:8px"></div>
   </section>
+
 
   <section class="card span12 coll" data-k="mkt"><i class="corner tr"></i><i class="corner bl"></i>
     <h2 class="ctog">Mercado Blake2B <span class="muted" style="font:500 12px var(--ui);letter-spacing:0;text-transform:none">MRR y PyBLØCK · alquilar a mano</span><span class="right" id="mkt-info"></span><button id="btn-market" class="bigrefresh" title="Vuelve a leer ahora el mercado de MRR (y los paquetes de PyBLØCK)">⟳ Actualizar mercado</button></h2>
@@ -512,6 +532,7 @@ body.nobot #hashcard{grid-column:span 12}
     <h2 class="ctog">Tus gateways <span class="right muted" id="gwm-info" style="font:500 12px var(--mono);letter-spacing:0;text-transform:none"></span></h2>
     <div class="cbody">
     <div class="muted" style="font-size:12px;margin-bottom:6px">Cada gateway DATUM que tengas (otro DATUM, o cada pool de un PATUM de PyBLØCK: stratum 23334, 23335…, página de estado 7152, 7153…). El panel lo reconoce en cada alquiler por el puerto al que apunta su perfil de pool de MRR, y arriba puedes ver cada uno por separado. El principal es el que el panel ya lee; los demás necesitan su página de estado (la de su DATUM) para ver su hashrate y sus ASICs.</div>
+    <div id="gwd"></div>
     <div id="gwm-list"></div>
     <div class="gwform">
       <input id="gwm-name" autocomplete="off" spellcheck="false" placeholder="nombre (p. ej. PATUM)" style="flex:0 1 140px">
@@ -665,6 +686,7 @@ body.nobot #hashcard{grid-column:span 12}
 <dialog id="dlg"><div id="dlg-body"></div><div class="row" style="justify-content:flex-end;margin-top:16px"><button id="dlg-no">Cancelar</button><button id="dlg-yes" class="primary">Confirmar</button></div></dialog>
 
 <script>
+I18N.start();     // 1.7.0: the static page in the chosen language, and the language selector
 const $ = s => document.querySelector(s);
 const fmtBtc = x => (x==null||isNaN(x)) ? '–' : Number(x).toFixed(8);
 const fmtTh = x => x>=1000 ? (x/1000).toFixed(2)+' PH/s' : x>=1 ? x.toFixed(2)+' TH/s' : (x*1000).toFixed(0)+' GH/s';
@@ -698,7 +720,7 @@ function confirmDlg(html, o){ o=o||{}; return new Promise(res=>{ const d=$('#dlg
 async function api(path, body){
   const r = await fetch(path, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {});
   const j = await r.json().catch(()=>({error:'respuesta no JSON'}));
-  if(!r.ok || j.error) throw new Error(j.error || ('HTTP '+r.status));
+  if(!r.ok || j.error) throw new Error(tsrv(j.error) || ('HTTP '+r.status));
   return j;
 }
 
@@ -770,10 +792,90 @@ function renderGwManager(){
 }
 $('#gwm-save').onclick=async()=>{
   const hp=$('#gwm-hp').value.trim(); if(!hp) return toast('Escribe el stratum host:puerto',true);
+  const sv=$('#gwm-save'), det=sv.dataset.detected, m=/^(.+):(\d+)$/.exec(hp);
+  if(det && m && m[2]===sv.dataset.dport){      // 1.7.0: a detected DATUM, its page and password from the server
+    try{ await api('/api/gateways/detected',{action:'save', id:det, host:m[1]}); toast('Guardado: '+hp); delete sv.dataset.detected;
+      ['#gwm-name','#gwm-hp','#gwm-url','#gwm-user','#gwm-pass'].forEach(id=>{ $(id).value=''; $(id).disabled=false; }); refresh(true); }
+    catch(e){ toast(e.message,true); }
+    return; }
+  delete sv.dataset.detected;
   const body={action:'add', gateway:hp, name:$('#gwm-name').value.trim()};
   if(!$('#gwm-url').disabled){ body.api_url=$('#gwm-url').value.trim(); body.api_user=$('#gwm-user').value.trim(); body.api_password=$('#gwm-pass').value; }
   try{ await api('/api/gateways', body); toast('Guardado: '+hp); ['#gwm-name','#gwm-hp','#gwm-url','#gwm-user','#gwm-pass'].forEach(id=>{ $(id).value=''; $(id).disabled=false; }); refresh(true); }
   catch(e){ toast(e.message,true); } };
+
+// ---------------------------------------------------------------- detected DATUMs (1.7.0)
+// The DATUM gateways found next to the panel (detect.py): the one the panel reads, the others
+// to use instead or to keep among your gateways with your public host.
+function renderDetected(){
+  const box=$('#gwd'); if(!box) return;
+  const d=RAW||{}, l=d.detected||[], locked=!!d.detect_locked, ro=!!d.read_only;
+  const scan=`<button class="small" id="gwd-scan">${T('Buscar otra vez')}</button>`;
+  if(!l.length){ box.innerHTML = d.detect_at ? `<div class="muted" style="font-size:12px;margin-bottom:8px">${T('No se ha encontrado ningún DATUM instalado junto al panel: pon el tuyo a mano abajo.')} ${ro?'':scan}</div>` : ''; }
+  else box.innerHTML = `<div class="gwd"><h3>${T('DATUM encontrados en este servidor')}</h3>`+l.map(g=>{
+    const ok=v=>v?'<span class="ok">✓</span>':'<span class="bad">✗</span>';
+    const chain = g.chain==='sha256' ? ` <span class="warn">⚠ ${T('mina SHA-256, no BTC (BLAKE2b)')}</span>` : '';
+    const main = g.adopted ? `<span class="tag">${T('principal: el panel lo lee')}</span>` : '';
+    const st = g.stratum_port ? `${T('stratum')} <span class="mono">:${g.stratum_port}</span> ${ok(g.stratum_ok)}` : `<span class="warn">${T('puerto stratum desconocido')}</span>`;
+    const pg = `${T('página')} <span class="mono">${esc(g.api_url||'–')}</span> ${ok(g.page_ok)}`;
+    const mn = g.page_ok ? `<span class="muted">${T('{n} ASICs', {n:g.subscriptions||0})} · ${fmtTh(g.hashrate_th||0)}</span>` : `<span class="bad">${T('no contesta')}</span>`;
+    const btns = ro ? '' : `${!g.adopted&&g.page_ok&&!locked&&g.chain!=='sha256'?`<button class="small primary" data-gwduse="${esc(g.id)}">${T('Usar como principal')}</button>`:''}
+      ${g.page_ok&&g.stratum_port?`<button class="small" data-gwdfill="${esc(g.id)}">${T('Guardar con mi host…')}</button>`:''}`;
+    return `<div class="gwrow"><span class="gn">${esc(g.name)}</span><span class="muted">${esc([g.store,g.version].filter(Boolean).join(' · '))}</span>${main}
+      <span>${st}</span><span>${pg}</span>${mn}${chain}<span style="margin-left:auto;display:flex;gap:6px">${btns}</span></div>`; }).join('')
+    + `<div class="muted" style="font-size:11.5px;margin-top:4px">${locked?T('El gateway principal lo fija la plataforma; aquí solo se muestran.')+' ':''}${T('Para que lleguen alquileres, tu perfil de pool de MRR debe apuntar a tu IP pública o dominio con ese puerto stratum abierto en el router.')} ${ro?'':scan}</div></div>`;
+  const sb=$('#gwd-scan'); if(sb) sb.onclick=async()=>{ sb.disabled=true; sb.textContent=T('Buscando…');
+    try{ Object.assign(RAW, await api('/api/gateways/detected',{action:'rescan'})); renderDetected(); toast(T('Búsqueda hecha')); }catch(e){ toast(e.message,true); sb.disabled=false; } };
+  box.querySelectorAll('button[data-gwduse]').forEach(b=>b.onclick=async()=>{ const g=l.find(x=>x.id===b.dataset.gwduse);
+    if(!await confirmDlg(`<b>${T('Usar como gateway principal')}</b><p>${esc(g.name)} · <span class="mono">${esc(g.api_url)}</span></p><p class="muted">${T('El panel leerá sus ASICs, su hashrate y la auditoría de los alquileres de este DATUM.')}</p>`)) return;
+    try{ await api('/api/gateways/detected',{action:'use', id:g.id}); toast(T('Ahora el panel lee {name}', {name:g.name})); refresh(true); }catch(e){ toast(e.message,true); } });
+  box.querySelectorAll('button[data-gwdfill]').forEach(b=>b.onclick=()=>{ const g=l.find(x=>x.id===b.dataset.gwdfill);
+    const host=d.detect_host||'';
+    $('#gwm-name').value=g.name; $('#gwm-hp').value=(host||'')+':'+g.stratum_port; $('#gwm-url').value=g.api_url; $('#gwm-user').value=g.user||'admin';
+    $('#gwm-pass').value=''; $('#gwm-pass').placeholder=T('la de la app (ya la tiene el panel)');
+    ['#gwm-url','#gwm-user','#gwm-pass'].forEach(id=>$(id).disabled=true);
+    $('#gwm-save').dataset.detected=g.id; $('#gwm-save').dataset.dport=String(g.stratum_port);
+    const hp=$('#gwm-hp'); hp.focus(); hp.setSelectionRange(0, host.length);
+    toast(T('Escribe tu IP pública o dominio delante de :{port} y pulsa Guardar', {port:g.stratum_port})); });
+}
+
+// ---------------------------------------------------------------- expected earnings (1.7.0)
+const fmtSats = v => Math.round(v).toLocaleString();
+function earnTh(d){ const h=(d.history||[]).filter(p=>p.th!=null); return h.length ? h.reduce((s,p)=>s+p.th,0)/h.length : null; }
+function renderEarn(d){
+  const box=$('#earn'); if(!box) return;
+  const e=d.earnings||{}, u=$('#earn-url');
+  if(u && !u.dataset.dirty) u.value=e.mempool_url||'';
+  if(e.enabled===false){ box.innerHTML='<div class="muted">'+T('Estimación apagada (earnings.enabled en config.json).')+'</div>'; return; }
+  const n=e.network;
+  if(!n){ box.innerHTML='<div class="muted">'+(e.error?T('No se pudo leer {url}: {err}', {url:esc(e.mempool_url||''), err:esc(tsrv(e.error))}):T('consultando {url}…', {url:esc(e.mempool_url||'')}))+'</div>'; return; }
+  const spd=n.sats_per_th_day, now=(d.gateway&&d.gateway.total_th)||0, avg=earnTh(d);
+  const rs=((d.mrr&&d.mrr.rentals)||[]).filter(r=>(r.left_h||0)>0 && r.length_h>0);
+  const fee=(d.config&&d.config.fee_rate!=null)?Number(d.config.fee_rate):0.03;
+  const paidTh=rs.reduce((s,r)=>s+(r.advertised_th||0),0);
+  const costDay=d.alt_rate ? rs.reduce((s,r)=>s+Number(r.paid||0)*(1+fee)/r.length_h*24,0)*d.alt_rate*1e8 : null;
+  const expRent=paidTh*spd;
+  let h = `<div class="muted" style="font-size:12px">${T('con lo que llega ahora ({th})', {th:fmtTh(now)})}</div>
+    <div class="big">≈ ${fmtSats(now*spd)} <span style="font-size:13px">${T('sats/día')}</span></div>`;
+  if(avg!=null) h += `<div class="ln">${T('media de las últimas 6 h ({th}): ≈ {sats} sats/día', {th:fmtTh(avg), sats:'<b>'+fmtSats(avg*spd)+'</b>'})}</div>`;
+  if(rs.length) h += `<div class="ln">${T('tus alquileres MRR ({th} pagados): se esperan ≈ {sats} sats/día', {th:fmtTh(paidTh), sats:'<b>'+fmtSats(expRent)+'</b>'})}`
+    + (costDay ? ' · '+T('cuestan ≈ {cost} sats/día con la comisión', {cost:'<b class="'+(expRent>=costDay?'ok':'bad')+'">'+fmtSats(costDay)+'</b>'})+` <span class="muted">(${(expRent/costDay*100).toFixed(0)} %)</span>` : '')+'</div>';
+  h += `<div class="ln muted">${T('1 TH/s ≈ {sats} sats/día', {sats:'<b>'+fmtSats(spd)+'</b>'})} · ${T('dificultad {d}', {d:(n.difficulty/1e9).toFixed(2)+' G'})} · ${T('recompensa media {r} BTC ({n} bloques)', {r:(n.reward_avg/1e8).toFixed(4), n:n.blocks})}${n.height?' · '+T('altura {h}', {h:n.height}):''}</div>`;
+  h += `<div class="note">${T('Valor esperado según la dificultad de la cadena BTC y la recompensa media de los últimos bloques, no una promesa: minando en solitario se cobra a bloques enteros, con mucha suerte a favor o en contra; un pool lo reparte y descuenta su comisión.')}${costDay?' '+T('El coste pasa de la moneda de MRR a sats con {alt}.', {alt:esc(L().alt||'alt_price')}):''}${e.error?' <span class="warn">'+T('Último intento fallido: {err}', {err:esc(tsrv(e.error))})+'</span>':''}</div>`;
+  box.innerHTML=h;
+  $('#earn-info').textContent=T('estimación')+' · '+(e.mempool_url||'').replace(/^https?:\/\//,'');
+}
+$('#earn-url').oninput=()=>{ $('#earn-url').dataset.dirty='1'; };
+$('#earn-save').onclick=async()=>{ try{ const r=await api('/api/earnings',{mempool_url:$('#earn-url').value.trim()}); delete $('#earn-url').dataset.dirty;
+  toast(T('Guardado: {url}', {url:r.earnings.mempool_url})); setTimeout(()=>refresh(), 4000); }catch(e){ toast(e.message,true); } };
+// A rental's estimate: expected sats over the whole rental against what it cost (1.7.0)
+function estLine(x){
+  const e=x.estimate; if(!e || !e.expected_sats) return '';
+  const basis=e.basis==='measured'?T('con lo que llega'):T('con lo pagado, aún sin medir');
+  let h=T('se esperan ≈ {sats} sats en {hours} h', {sats:'<b>'+fmtSats(e.expected_sats)+'</b>', hours:Math.round(e.hours||0)})+` <span class="muted">(${basis})</span>`;
+  if(e.cost_sats){ const p=e.ratio*100; h+=' · '+T('coste ≈ {cost} sats', {cost:'<b>'+fmtSats(e.cost_sats)+'</b>'})+` · <b class="${p>=100?'pg':p>=90?'py':'pr'}">${p.toFixed(0)} %</b>`; }
+  return `<div class="vprice vest" title="${esc(T('Estimación con la dificultad y la recompensa media de la cadena BTC: valor esperado, no una promesa'))}">${h}</div>`;
+}
 
 function pill(id, text, cls){ const e=$(id); e.innerHTML=text; e.className='pill '+(cls||''); }
 
@@ -821,6 +923,7 @@ function render(d){
   // config form (only fill untouched fields)
   const f=$('#cfg'); if(!f.dataset.dirty){ for(const [k,v] of Object.entries(d.config)){ const el=f.elements[k]; if(!el) continue; el.value = Array.isArray(v)? v.join(', ') : (typeof v==='boolean'? String(v) : v); } }
   renderClients(gw, d.own_addresses||[], d.gateway_error);
+  renderEarn(d);
   renderRentals(mrr);
   renderPyb(d.pyblock);
   renderP2h(d.p2hash);
@@ -980,7 +1083,7 @@ function drawSpark(cv, th, adv){
 
 async function loadLogs(){ try{ const l=await api('/api/log'); $('#log-bot').textContent=l.bot.join('\n')||'(vacío)'; $('#log-gw').textContent=l.gateway.join('\n')||'(vacío)'; const a=$('#log-bot'); a.scrollTop=a.scrollHeight; const g=$('#log-gw'); g.scrollTop=g.scrollHeight; }catch(e){ toast(e.message,true);} }
 
-async function refresh(force){ try{ RAW=await api('/api/overview'+(force?'?force=1':'')); render(applyView(RAW)); renderGwBar(); renderGwManager(); }catch(e){ pill('#p-upd','error: '+esc(e.message),'bad'); } }
+async function refresh(force){ try{ RAW=await api('/api/overview'+(force?'?force=1':'')); render(applyView(RAW)); renderGwBar(); renderGwManager(); renderDetected(); }catch(e){ pill('#p-upd','error: '+esc(e.message),'bad'); } }
 
 $('#sw-timer').onclick = async()=>{ const on=!state?.bot?.timer_enabled;
   if(on && !await confirmDlg('<b>Encender el bot</b><p>Cada 15 min gastará el saldo confirmado de MRR (hasta max_spend_per_run_btc por pasada) rentando o extendiendo rigs.</p>')) return;
@@ -1286,7 +1389,7 @@ function renderAudit(){
     const star=x.rig_id!=null?`<button class="star ${isFav?'on':''}" data-vfav="${esc(x.rig_id)}" data-name="${esc(x.rig_name||'')}" title="${isFav?'Quitar de favoritos':'Marcar como favorito'}">${isFav?'★':'☆'}</button>`:'';
     return `<div class="vrow"><div><a class="rn" href="https://www.miningrigrentals.com/rental/${esc(x.id)}" target="_blank" rel="noopener" title="Abrir el alquiler en MRR"><b>${esc(x.rig_name||'')}</b> ↗</a><div class="muted mono" style="font-size:11.5px">#${esc(x.id)}${x.pool?' · → '+esc(x.pool):''}${multiGw()&&x.gw?' · '+esc(gwName(x.gw)):''}${a.worker?' · '+esc(a.worker):''}${a.worker?(a.connected?' · <span class="ok">● minando</span>':' · <span class="bad">● desconectado</span>'):''}</div>
       <div class="vexp"><span>esperado <b>${x.advertised_th.toFixed(2)} TH/s</b></span><span>recibido <b class="got">${got!=null?got.toFixed(2)+' TH/s':'–'}</b>${pct!=null?' <span class="muted">('+pct.toFixed(0)+'%)</span>':''}</span></div>
-      ${mrrPrice(x)}
+      ${mrrPrice(x)}${estLine(x)}
       ${x.address?'<div class="addr" title="address a la que mina este alquiler">→ '+esc(x.address)+'</div>':''}
       ${a.partial?'<div class="muted" style="font-size:11.5px">medido desde '+new Date(a.observed_from*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</div>':''}
       ${(()=>{ const room=(x.max_h!=null&&x.length_h!=null)?Math.floor(parseFloat(x.max_h)-x.length_h):null;

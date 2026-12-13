@@ -21,8 +21,14 @@ def listing(c):
     lst = pyb_mod.settings(c)["gateways"]
     main_api = dict(c.get("gateway") or {}) or None
     if not lst:
-        return [{"key": MAIN, "name": "DATUM", "host": "", "port": 0, "hostport": "",
-                 "primary": True, "api": main_api}]
+        # 1.7.0: a detected gateway brings its name and stratum port (no public host yet)
+        m = main_api or {}
+        try:
+            port = int(m.get("stratum_port") or 0)
+        except (TypeError, ValueError):
+            port = 0
+        return [{"key": MAIN, "name": str(m.get("name") or "DATUM")[:40], "host": "", "port": port,
+                 "hostport": "", "primary": True, "api": main_api}]
     pi = pyb_mod.primary_index(lst)
     out = []
     for i, g in enumerate(lst):
