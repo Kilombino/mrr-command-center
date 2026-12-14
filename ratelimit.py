@@ -8,7 +8,8 @@ first asks this limiter for a slot:
   * a sliding 60 s window, with a ceiling per priority: "high" (writes, the list of
     rentals) may use the whole budget, "normal" (market listing, balance, pools) less,
     and "low" (sparklines, rig prices, refunds) only what is left after that;
-  * a call that finds no slot waits for one (high longest, low only a few seconds) and
+  * a call that finds no slot waits for one (up to 30 s high, 15 s normal, 20 s low: the
+    sparklines come in a few at a time and should queue, not fail) and
     otherwise gives up with RateLimited, so a cache keeps its last good data;
   * when MRR says the limit was reached, everything pauses for a minute (backoff).
 
@@ -58,9 +59,9 @@ class Limiter:
                  sleep=time.sleep, wall=time.time, enforce=True):
         self.per_min = int(per_min)
         self.enforce = enforce                     # False: only count (to measure)
-        share = share or {"high": 1.0, "normal": 0.75, "low": 0.45}
+        share = share or {"high": 1.0, "normal": 0.8, "low": 0.6}
         self.cap = {k: max(1, int(self.per_min * v)) for k, v in share.items()}
-        self.waits = waits or {"high": 30.0, "normal": 15.0, "low": 5.0}
+        self.waits = waits or {"high": 30.0, "normal": 15.0, "low": 20.0}
         self.pause_s = float(pause_s)
         self.clock, self.sleep, self.wall = clock, sleep, wall
         self.lock = threading.Lock()

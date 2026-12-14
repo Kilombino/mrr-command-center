@@ -108,6 +108,11 @@ button.pybbtn:hover{box-shadow:0 0 18px rgba(185,107,255,.6);color:#fff}
 .vrow.pyb.dim{opacity:.75;grid-template-columns:1fr auto}
 .tag.ext{border-color:var(--line2);color:var(--muted)}
 .tag.p2h{border-color:rgba(255,122,217,.7);color:#ff7ad9;background:rgba(255,122,217,.09)}
+.tag.tide{border-color:rgba(60,211,255,.7);color:#3cd3ff;background:rgba(60,211,255,.1)}
+.tidebox{border:1px solid rgba(60,211,255,.35);background:rgba(60,211,255,.035);padding:12px 14px;margin-bottom:16px;position:relative}
+.tidebox::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:#3cd3ff;box-shadow:0 0 10px #3cd3ff}
+.tidebox .line{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;font-size:12.5px;margin:0 0 8px}
+.tidebox a.tidego{color:#3cd3ff;font-weight:600}
 .p2hbox{border:1px solid rgba(255,122,217,.35);background:rgba(255,122,217,.035);padding:12px 14px;margin-bottom:16px;position:relative}
 .p2hbox::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:#ff7ad9;box-shadow:0 0 10px #ff7ad9}
 .p2hbox h3{margin:0 0 8px;font:700 12px var(--display);letter-spacing:2px;text-transform:uppercase;color:#ff7ad9;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -485,6 +490,18 @@ body.nobot .bot-ui{display:none!important}
       <div class="muted" style="font-size:12px;margin-top:6px" id="p2h-foot">Protocolo del PyBLØCK Hashrate Agent: cada tramo se paga por adelantado a la oferta BOLT12 del vendedor desde tu conexión de pago, y solo si tu gateway ve llegar el hash. Por defecto cada tramo espera tu clic; el pago automático exige activarlo y fijar los dos topes. Tu riesgo: un tramo.</div>
       <div id="p2h-hist" style="margin-top:8px"></div>
       </div>
+    </div>
+      </div>
+    </div>
+    <div class="mktsub coll" data-k="mkt-tide" id="mkt-tide" style="display:none">
+      <h3 class="ctog"><span class="tag tide">TideHash</span> mercado de hashrate · solo lectura <span class="cnt" id="tide-cnt"></span></h3>
+      <div class="cbody">
+    <div class="tidebox">
+      <div class="line" id="tide-sum"></div>
+      <div class="scroll"><table id="t-tide"><thead><tr>
+        <th>USD/TH/día</th><th class="tide-unit-day">sats/TH/día</th><th title="Velocidad pedida">TH/s</th><th title="Lo que recibe ahora">Ahora</th><th>Quedan TH·día</th><th>Termina en</th><th>Estado</th>
+      </tr></thead><tbody></tbody></table></div>
+      <div class="muted" style="font-size:12px;margin-top:6px">Las pujas de TideHash, más caras primero (quien más paga recibe antes). Los pedidos se hacen en su web: desde aquí no se pide ni se paga nada. Sats con su precio de BTC en USD.</div>
     </div>
       </div>
     </div>
@@ -1064,6 +1081,29 @@ async function loadMarket(force){
     $('#mkt-best').textContent=T('error: {err}', {err:e.message})+' · '+T('la tabla de abajo es la de antes'); }
 }
 
+// TideHash (read-only): minimum bid, free capacity and the top of its orderbook, every few minutes.
+async function loadTide(force){
+  let t; try{ t=await api('/api/tidehash'+(force===true?'?force=1':'')); }catch(e){ return; }
+  const box=$('#mkt-tide'); if(!t.enabled){ box.style.display='none'; return; }
+  box.style.display='';
+  const d=t.data, u=L().unit;
+  document.querySelectorAll('.tide-unit-day').forEach(e=>e.textContent=T('{u}/TH/día', {u}));
+  if(!d){ $('#tide-cnt').textContent=''; $('#tide-sum').innerHTML='<span class="muted">'+T('TideHash no responde ahora')+'</span> <a class="tidego" href="'+esc(t.url)+'" target="_blank" rel="noopener">'+T('Pedir en TideHash')+' ↗</a>'; $('#t-tide tbody').innerHTML=''; return; }
+  const sat=v=>v==null?'–':units(v)+(altOf(v)?' <small class="muted">≈ '+esc(altOf(v))+'</small>':'');
+  const th=v=>v==null?'–':fmtTh(v);
+  $('#tide-cnt').textContent = d.orders_open===false ? T('pedidos cerrados') : (d.min_bid_usd_th_day!=null?'$'+d.min_bid_usd_th_day+'/TH/día':'');
+  $('#tide-sum').innerHTML = [
+    d.min_bid_usd_th_day!=null ? T('Puja mínima: {usd} ≈ {sats}', {usd:'<b>$'+d.min_bid_usd_th_day+'/TH/'+T('día')+'</b>', sats:sat(d.min_bid_btc_th_day)+' '+esc(T('{u}/TH/día', {u}))}) : '',
+    d.min_order_usd!=null ? T('pedido mínimo ${usd}', {usd:d.min_order_usd}) : '',
+    T('libre {free} de {cap}', {free:'<b>'+th(d.available_ths)+'</b>', cap:th(d.capacity_ths)}),
+    d.orders_open==null ? '' : (d.orders_open ? '<span class="ok">'+T('pedidos abiertos')+'</span>' : '<span class="bad">'+T('pedidos cerrados')+'</span>'),
+    '<a class="tidego" href="'+esc(t.url)+'" target="_blank" rel="noopener">'+T('Pedir en TideHash')+' ↗</a>',
+    '<span class="muted">'+(t.error?esc(T('error: {err}', {err:t.error}))+' · ':'')+(t.at?new Date(t.at*1000).toLocaleTimeString():'')+'</span>'
+  ].filter(Boolean).join(' · ');
+  $('#t-tide tbody').innerHTML = (d.bids||[]).map(b=>`<tr><td class="mono">$${b.price_usd_th_day}</td><td class="mono">${sat(b.price_btc_th_day)}</td><td>${th(b.speed_ths)}</td><td>${th(b.current_ths)}</td><td>${b.remaining_th_days!=null?b.remaining_th_days.toFixed(1):'–'}</td><td>${b.eta_hours!=null?fmtH(b.eta_hours):'–'}</td><td>${esc(tsrv(b.state))}</td></tr>`).join('')
+    || `<tr><td colspan="7" class="muted">${T('sin pujas')}</td></tr>`;
+}
+
 // Recent hashrate of each market rig (MRR's graph), drawn as a sparkline, a few at a time.
 let sparkRun = 0;
 // MRR's graphs are the lowest priority of the panel's API budget: the ones refused now are
@@ -1106,7 +1146,7 @@ $('#cfg').oninput = ()=>{ $('#cfg').dataset.dirty='1'; };
 $('#cfg').onsubmit = async ev=>{ ev.preventDefault(); const fd=new FormData(ev.target); const body={}; for(const [k,v] of fd.entries()) body[k]=v;
   try{ const r=await api('/api/config',body); toast(T('Guardado: {what}', {what:Object.keys(r.applied).join(', ')})); delete $('#cfg').dataset.dirty; refresh(); }catch(e){ toast(e.message,true);} };
 $('#btn-market').onclick = async ev=>{ const b=ev.currentTarget; b.disabled=true; b.textContent='⟳ '+T('Actualizando…');
-  try{ await loadMarket(true); } finally { b.disabled=false; b.textContent='⟳ '+T('Actualizar mercado'); } };
+  try{ loadTide(true); await loadMarket(true); } finally { b.disabled=false; b.textContent='⟳ '+T('Actualizar mercado'); } };
 $('#only-fav').onchange = ()=>loadMarket();
 $('#hide-black').onchange = ()=>loadMarket();
 $('#rent-addr').oninput = ()=>{ $('#rent-addr').dataset.dirty='1'; };
@@ -1314,8 +1354,8 @@ document.querySelectorAll('.coll').forEach(c=>{
   t.addEventListener('keydown',ev=>{ if((ev.key==='Enter'||ev.key===' ')&&ev.target===t){ ev.preventDefault(); toggle(); } });
 });
 
-Promise.all([refresh(), loadHistory()]).then(loadMarket).then(loadAlerts).then(loadAutorent); loadLogs();
-setInterval(refresh, 15000); setInterval(()=>loadMarket(), 5*60000); setInterval(loadLogs, 60000); setInterval(loadAlerts, 60000); setInterval(loadAutorent, 60000);
+Promise.all([refresh(), loadHistory()]).then(loadMarket).then(()=>loadTide()).then(loadAlerts).then(loadAutorent); loadLogs();
+setInterval(refresh, 15000); setInterval(()=>loadMarket(), 5*60000); setInterval(()=>loadTide(), 3*60000); setInterval(loadLogs, 60000); setInterval(loadAlerts, 60000); setInterval(loadAutorent, 60000);
 // ---------------------------------------------------------------- rental audit (audit.py)
 let audit=null;
 const PAL=['#ffb347','#19d7ff','#3cf59a','#ff6bd6','#ffd23f','#a98bff','#ff7a45','#7eeaff','#9be15d','#ff3b5c','#f7931a','#5ad1c8'];

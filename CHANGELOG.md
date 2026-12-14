@@ -16,6 +16,12 @@
   fails, the card says so and how old the listing still shown is (automatic rentals and alerts
   never use an old listing). A late answer no longer overwrites a newer one. Sparklines refused
   by the budget are asked again 90 s later.
+- **TideHash box** in the market card (read-only): minimum bid in USD/TH/day and in the market's
+  unit (at TideHash's BTC price), free/total capacity, whether orders are open, the top bids of
+  its orderbook and a link to order on tidehash.com. From its public API (`/api/pricing`,
+  `/api/stats`, `/api/orderbook`), read at most every 3 minutes through a budget of its own;
+  errors keep the last reading quietly. `tidehash.enabled` (default true) turns it off. Nothing
+  is ordered from the panel: TideHash's order API is private.
 
 ## 1.7.0 (13 Dec 2026)
 

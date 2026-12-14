@@ -37,12 +37,12 @@ def limiter(per_min=10, **kw):
 class LimiterTests(unittest.TestCase):
     def test_priorities_have_their_own_ceiling(self):
         lim, c = limiter(10, waits={"high": 0, "normal": 0, "low": 0})
-        # low may use 45 % of the minute, then it is refused while high still goes
-        for _ in range(4):
+        # low may use 60 % of the minute, then it is refused while high still goes
+        for _ in range(6):
             lim.acquire("low")
         with self.assertRaises(ratelimit.RateLimited):
             lim.acquire("low")
-        for _ in range(6):
+        for _ in range(4):
             lim.acquire("high")
         with self.assertRaises(ratelimit.RateLimited):
             lim.acquire("high")

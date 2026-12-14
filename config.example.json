@@ -62,5 +62,6 @@
   "worker_prefix": "mrr",
   "sigma": 3,
   "retention_days": 7
- }
+ },
+ "tidehash": {"enabled": true, "url": "https://tidehash.com", "refresh_s": 180}
 }

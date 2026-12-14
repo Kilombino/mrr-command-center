@@ -32,6 +32,7 @@ import autorent as autorent_mod  # noqa: E402
 import gateways as gw_mod  # noqa: E402
 import detect as detect_mod  # noqa: E402
 import earnings as earn_mod  # noqa: E402
+import tidehash as tide_mod  # noqa: E402
 
 WWW = os.path.join(HERE, "www")
 HISTORY_PATH = os.path.join(HERE, "history.json")
@@ -685,7 +686,7 @@ def market_stop_price(c, market):
             cut = max(cut, float(r["price_max"]) / 1e8)
     except Exception:   # noqa: BLE001
         pass
-    return cut * 1.05
+    return cut
 
 
 def market_rigs(max_age, api=None, stale_ok=False):
@@ -953,6 +954,7 @@ def use_detected(gid, host=""):
 
 
 EARN = earn_mod.Earnings()
+TIDE = tide_mod.TideHash(lambda: cfg())     # read-only TideHash box in the market card
 
 
 def earnings_view(c):
@@ -1821,6 +1823,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"enabled": False})
                 return self._json(dict(ALERT[0].view(), enabled=True, telegram=telegram_view(),
                                        regions_seen=autorent_regions()))
+            if url.path == "/api/tidehash":
+                return self._json(TIDE.view(force="force" in q))
             if url.path == "/api/market":
                 b = q.get("budget", [None])[0]
                 return self._json(market_view(float(b) if b else None, force="force" in q))

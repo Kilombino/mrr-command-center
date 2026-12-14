@@ -1046,5 +1046,22 @@
  "la API no ha dado dificultad o recompensa": "a API não forneceu dificuldade ou recompensa",
  "MRR no respondió ({err}): el listado es de hace {age}": "O MRR não respondeu ({err}): esta lista é de há {age}",
  "la tabla de abajo es la de antes": "a tabela abaixo é a anterior",
- "no se pudo leer el mercado de MRR": "não foi possível ler o mercado do MRR"
+ "no se pudo leer el mercado de MRR": "não foi possível ler o mercado do MRR",
+ "TideHash": "TideHash",
+ "mercado de hashrate · solo lectura": "mercado de hashrate · só leitura",
+ "USD/TH/día": "USD/TH/dia",
+ "Velocidad pedida": "Velocidade pedida",
+ "Lo que recibe ahora": "O que recebe agora",
+ "Ahora": "Agora",
+ "Quedan TH·día": "TH·dia restantes",
+ "Termina en": "Termina em",
+ "Las pujas de TideHash, más caras primero (quien más paga recibe antes). Los pedidos se hacen en su web: desde aquí no se pide ni se paga nada. Sats con su precio de BTC en USD.": "Os lances da TideHash, os mais caros primeiro (quem paga mais recebe antes). Os pedidos fazem-se no site deles: daqui não se pede nem se paga nada. Sats ao preço do BTC em USD deles.",
+ "TideHash no responde ahora": "A TideHash não está a responder agora",
+ "Pedir en TideHash": "Pedir na TideHash",
+ "pedidos cerrados": "pedidos fechados",
+ "Puja mínima: {usd} ≈ {sats}": "Lance mínimo: {usd} ≈ {sats}",
+ "pedido mínimo ${usd}": "pedido mínimo ${usd}",
+ "libre {free} de {cap}": "{free} livres de {cap}",
+ "pedidos abiertos": "pedidos abertos",
+ "sin pujas": "sem lances"
 }
