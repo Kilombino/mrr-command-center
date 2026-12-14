@@ -27,6 +27,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
+import ratelimit
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Where config, state and the audit database live: this checkout, or MRR_DATA_DIR
 # when packaged (Umbrel, StartOS), so the code can be replaced without the data.
@@ -56,6 +58,10 @@ DEFAULTS = {
     "excluded_rigs": [],
     "telegram": {"token": "", "chat_id": ""},
 }
+
+# One budget for every MRR call of this process (MRR allows 100/min per key).
+LIMITER = ratelimit.Limiter(per_min=int(os.environ.get("MRR_CALLS_PER_MIN") or 60),
+                            enforce=os.environ.get("MRR_LIMIT_ENFORCE", "1") != "0")
 
 UNIT = {"hash": 1e-12, "kh": 1e-9, "mh": 1e-6, "gh": 1e-3, "th": 1.0, "ph": 1e3, "eh": 1e6}
 
@@ -103,6 +109,17 @@ def to_th(hashobj):
         return 0.0
 
 
+def rig_price_th_day(rig, currency="BTC"):
+    """A listed rig's price in BTC per TH per day (0 if it has none)."""
+    p = ((rig or {}).get("price") or {}).get(currency) or {}
+    try:
+        price = float(p.get("price") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    unit = (((rig or {}).get("price") or {}).get("type") or "th").lower()
+    return price / UNIT.get(unit, 1.0)
+
+
 def fmt_btc(x):
     return f"{x:.8f}"
 
@@ -130,18 +147,35 @@ class MRR:
         self.state["last_nonce"] = n
         return str(n)
 
-    def call(self, method, endpoint, params=None, body=None):
+    def call(self, method, endpoint, params=None, body=None, priority=None):
+        """One MRR request, after the shared budget gives it a slot (see ratelimit.py)."""
+        prio = priority or ratelimit.classify(method, endpoint)
+        key = ratelimit.endpoint_key(method, endpoint)
+        try:
+            return self._limited_call(prio, key, method, endpoint, params, body)
+        except RuntimeError as e:
+            if "Bad Nonce" not in str(e):
+                raise
+            time.sleep(0.2)
+            return self._limited_call(prio, key, method, endpoint, params, body)
+
+    def _limited_call(self, prio, key, method, endpoint, params, body):
+        LIMITER.acquire(prio, key)
         with open(LOCK_PATH, "w") as lf:
             fcntl.flock(lf, fcntl.LOCK_EX)
             try:
-                return self._call(method, endpoint, params, body)
-            except RuntimeError as e:
-                if "Bad Nonce" not in str(e):
-                    raise
-                time.sleep(0.2)
-                return self._call(method, endpoint, params, body)
+                out = self._call(method, endpoint, params, body)
+            except Exception as e:
+                if ratelimit.is_limit_error(e):
+                    LIMITER.note(key, prio, "limited")
+                    LIMITER.limited()
+                else:
+                    LIMITER.note(key, prio, "error")
+                raise
             finally:
                 fcntl.flock(lf, fcntl.LOCK_UN)
+        LIMITER.note(key, prio, "ok")
+        return out
 
     def _call(self, method, endpoint, params=None, body=None):
         nonce = self._nonce()
@@ -174,13 +208,17 @@ class MRR:
                 return a
         raise RuntimeError(f"algo {algo} not found")
 
-    def rigs(self, algo, pages=3):
+    def rigs(self, algo, pages=4, stop_price=None, currency="BTC"):
+        """MRR's listing for `algo`, cheapest first, 100 rigs a call. With `stop_price` (BTC per
+        TH per day) it stops once a page ends above that price: everything after it costs more."""
         out = []
         for i in range(pages):
             d = self.call("GET", "/rig", {"type": algo, "count": 100, "offset": i * 100,
                                           "orderby": "price", "orderdir": "asc"})
             out.extend(d["records"])
             if len(d["records"]) < 100:
+                break
+            if stop_price and rig_price_th_day(d["records"][-1], currency) > stop_price:
                 break
         return out
 

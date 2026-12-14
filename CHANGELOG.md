@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.7.1 (14 Dec 2026)
+
+- **Far fewer MRR API calls.** The panel asked MRR for each running rental again on every
+  overview (one `/rental/<id>` per rental every 30 s, though the list already has the same data)
+  and for each rental's pool every 2 minutes; with 20+ rentals, plus the sparklines of the market
+  card, it went past MRR's 100 calls a minute and its answers turned into "API Limit Reached".
+  Now the overview is one call, the balance is read every 5 minutes (at once after renting or
+  extending), the market summary every 2, pools every 15 minutes, sparklines are kept 30 minutes,
+  refunds every 15, and the market listing stops at the last page that can matter.
+- **One budget for every MRR call** (`ratelimit.py`): 60 a minute by default
+  (`MRR_CALLS_PER_MIN`), by priority (writes and your rentals first, sparklines and prices last),
+  with a minute's pause when MRR says to slow down. `GET /api/mrr-calls` shows what was asked.
+- **"Actualizar mercado" really refreshes**: it reads MRR again and replaces the table; if MRR
+  fails, the card says so and how old the listing still shown is (automatic rentals and alerts
+  never use an old listing). A late answer no longer overwrites a newer one. Sparklines refused
+  by the budget are asked again 90 s later.
+- **TideHash box** in the market card (read-only): minimum bid in USD/TH/day and in the market's
+  unit (at TideHash's BTC price), free/total capacity, whether orders are open, the top bids of
+  its orderbook and a link to order on tidehash.com. From its public API (`/api/pricing`,
+  `/api/stats`, `/api/orderbook`), read at most every 3 minutes through a budget of its own;
+  errors keep the last reading quietly. `tidehash.enabled` (default true) turns it off. Nothing
+  is ordered from the panel: TideHash's order API is private. A line compares its minimum bid
+  with the cheapest MRR rig plus MRR's fee (from the cached market, no extra call), green when
+  TideHash is cheaper, red when dearer.
+
 ## 1.7.0 (13 Dec 2026)
 
 - **The panel finds your DATUM.** `detect.py` looks for the DATUM gateways installed next to it:

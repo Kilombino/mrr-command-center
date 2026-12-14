@@ -410,6 +410,30 @@ The Spanish text is the message id (`T('…')` in the page); `www/i18n/<lang>.js
 `python3 tools/i18n_extract.py --missing` lists what a language lacks, and the tests fail
 while any id is untranslated. Corrections and new languages are welcome.
 
+### MRR's API budget (1.7.1)
+
+MRR answers at most 100 requests a minute per key. Every MRR call of the panel goes through
+`ratelimit.py`: a sliding minute of 60 calls (`MRR_CALLS_PER_MIN`), where writes and the list
+of your rentals may use all of it, the market listing, balance and pools 80 %, and the
+sparklines, renewal prices and refunds 60 % (they queue up to 20 s, otherwise they are skipped
+and asked again later). When MRR says "API Limit Reached" nothing goes out for a minute.
+The overview reads your rentals in one call (the list already has what `/rental/<id>` gave),
+the balance every 5 minutes (at once after renting or extending) and the market summary every
+2 minutes; the market listing stops at the last page that can matter (the market card's price
+filter, the price alert threshold or the automatic rentals' maximum, whichever is higher); a
+rental's pool is read again every 15 minutes; sparklines are kept 30 minutes.
+`GET /api/mrr-calls?minutes=10` shows the calls per kind, with errors and limit hits.
+
+"Actualizar mercado" reads MRR again (unless the listing is under 15 s old) and replaces the
+table; if MRR fails, the card says so and how old the listing it still shows is.
+
+### TideHash (1.7.1)
+
+A read-only box in the market card shows TideHash's minimum bid (USD/TH/day and the market's
+unit at its BTC price), free capacity, whether orders are open and the top of its orderbook,
+from its public API every 3 minutes (`"tidehash": {"enabled": true, "refresh_s": 180}`).
+Ordering happens on https://tidehash.com.
+
 ## Config reference
 
 Keys marked *market* decide which rigs the market card lists (and the upstream bot rents); keys marked *bot* only matter for the upstream bot.
