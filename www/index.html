@@ -1107,7 +1107,7 @@ async function loadTide(force){
     const sign=c.pct>=0?'+':'−';
     vs.innerHTML = T('vs MRR más barato: {mrr} (+{fee} % comisión = {total}) {unit} → TideHash {pct}', {
       mrr:'<b>'+units(c.mrr_btc_th_day)+'</b>', fee:Math.round(c.fee_rate*100),
-      total:'<b>'+units(c.mrr_fee_btc_th_day)+'</b>'+alt(c.mrr_fee_btc_th_day), unit:esc(T('{u}/TH/día', {u})),
+      total:'<b>'+units(c.mrr_fee_btc_th_day)+'</b>', unit:esc(T('{u}/TH/día', {u}))+alt(c.mrr_fee_btc_th_day),
       pct:'<b class="'+(c.cheaper?'ok':'bad')+'">'+sign+Math.abs(c.pct).toFixed(0)+' %</b>'});
     vs.title = T('Puja mínima de TideHash (USD) pasada con su precio de BTC en USD, frente al rig más barato de MRR ahora («mín» del mercado) con la comisión de MRR. Los dos cobran por TH·día entregado. Verde: TideHash más barato; rojo: más caro.');
     vs.style.display='';
