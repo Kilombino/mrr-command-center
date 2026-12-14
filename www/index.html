@@ -1093,7 +1093,7 @@ async function loadTide(force){
   const th=v=>v==null?'–':fmtTh(v);
   $('#tide-cnt').textContent = d.orders_open===false ? T('pedidos cerrados') : (d.min_bid_usd_th_day!=null?'$'+d.min_bid_usd_th_day+'/TH/día':'');
   $('#tide-sum').innerHTML = [
-    d.min_bid_usd_th_day!=null ? T('Puja mínima: {usd} ≈ {sats}', {usd:'<b>$'+d.min_bid_usd_th_day+'/TH/'+T('día')+'</b>', sats:sat(d.min_bid_btc_th_day)+' '+esc(T('{u}/TH/día', {u}))}) : '',
+    d.min_bid_usd_th_day!=null && d.min_bid_btc_th_day!=null ? T('Puja mínima: {usd} ≈ {sats}', {usd:'<b>$'+d.min_bid_usd_th_day+'/TH/'+T('día')+'</b>', sats:'<b>'+units(d.min_bid_btc_th_day)+'</b> '+esc(T('{u}/TH/día', {u}))+(altOf(d.min_bid_btc_th_day)?' <small class="muted">(≈ '+esc(altOf(d.min_bid_btc_th_day))+')</small>':'')}) : (d.min_bid_usd_th_day!=null ? T('Puja mínima: {usd}', {usd:'<b>$'+d.min_bid_usd_th_day+'/TH/'+T('día')+'</b>'}) : ''),
     d.min_order_usd!=null ? T('pedido mínimo ${usd}', {usd:d.min_order_usd}) : '',
     T('libre {free} de {cap}', {free:'<b>'+th(d.available_ths)+'</b>', cap:th(d.capacity_ths)}),
     d.orders_open==null ? '' : (d.orders_open ? '<span class="ok">'+T('pedidos abiertos')+'</span>' : '<span class="bad">'+T('pedidos cerrados')+'</span>'),

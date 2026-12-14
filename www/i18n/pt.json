@@ -1063,5 +1063,6 @@
  "pedido mínimo ${usd}": "pedido mínimo ${usd}",
  "libre {free} de {cap}": "{free} livres de {cap}",
  "pedidos abiertos": "pedidos abertos",
- "sin pujas": "sem lances"
+ "sin pujas": "sem lances",
+ "Puja mínima: {usd}": "Lance mínimo: {usd}"
 }

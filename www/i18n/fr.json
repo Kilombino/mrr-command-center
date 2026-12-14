@@ -1063,5 +1063,6 @@
  "pedido mínimo ${usd}": "commande minimale ${usd}",
  "libre {free} de {cap}": "{free} libres sur {cap}",
  "pedidos abiertos": "commandes ouvertes",
- "sin pujas": "aucune offre"
+ "sin pujas": "aucune offre",
+ "Puja mínima: {usd}": "Offre minimale : {usd}"
 }
