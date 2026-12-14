@@ -106,6 +106,17 @@ def to_th(hashobj):
         return 0.0
 
 
+def rig_price_th_day(rig, currency="BTC"):
+    """A listed rig's price in BTC per TH per day (0 if it has none)."""
+    p = ((rig or {}).get("price") or {}).get(currency) or {}
+    try:
+        price = float(p.get("price") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    unit = (((rig or {}).get("price") or {}).get("type") or "th").lower()
+    return price / UNIT.get(unit, 1.0)
+
+
 def fmt_btc(x):
     return f"{x:.8f}"
 
@@ -194,13 +205,17 @@ class MRR:
                 return a
         raise RuntimeError(f"algo {algo} not found")
 
-    def rigs(self, algo, pages=3):
+    def rigs(self, algo, pages=4, stop_price=None, currency="BTC"):
+        """MRR's listing for `algo`, cheapest first, 100 rigs a call. With `stop_price` (BTC per
+        TH per day) it stops once a page ends above that price: everything after it costs more."""
         out = []
         for i in range(pages):
             d = self.call("GET", "/rig", {"type": algo, "count": 100, "offset": i * 100,
                                           "orderby": "price", "orderdir": "asc"})
             out.extend(d["records"])
             if len(d["records"]) < 100:
+                break
+            if stop_price and rig_price_th_day(d["records"][-1], currency) > stop_price:
                 break
         return out
 

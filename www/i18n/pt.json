@@ -1043,5 +1043,8 @@
  "sin precio por hora": "sem preço por hora",
  "rinde {perf}% de lo anunciado (mín. {cfg}%)": "rende {perf}% do anunciado (mín. {cfg}%)",
  "la API de mempool va como https://host (p. ej. https://mempool.kilombino.com)": "a API do mempool vai como https://host (ex.: https://mempool.kilombino.com)",
- "la API no ha dado dificultad o recompensa": "a API não forneceu dificuldade ou recompensa"
+ "la API no ha dado dificultad o recompensa": "a API não forneceu dificuldade ou recompensa",
+ "MRR no respondió ({err}): el listado es de hace {age}": "O MRR não respondeu ({err}): esta lista é de há {age}",
+ "la tabla de abajo es la de antes": "a tabela abaixo é a anterior",
+ "no se pudo leer el mercado de MRR": "não foi possível ler o mercado do MRR"
 }

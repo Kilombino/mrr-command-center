@@ -353,7 +353,7 @@ class Dashboard(unittest.TestCase):
         class Api:
             state = {}
 
-            def rigs(self, algo):
+            def rigs(self, algo, **kw):
                 calls.append(algo)
                 return [rig(1, 100)]
         dashboard._market_rigs.update(at=0, rigs=None, error=None)

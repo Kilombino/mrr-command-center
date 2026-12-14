@@ -448,6 +448,45 @@ def mrr_api(c):
     return mrr_bot.MRR(c, mrr_bot.load_state())
 
 
+BALANCE_TTL = 300        # s: the balance only changes when we rent, extend or deposit (those force a read)
+ALGO_TTL = 120           # s: MRR's market summary (last_10 price, free rigs)
+_slow = {}
+_slow_lock = threading.Lock()
+
+
+def slow_read(name, ttl, fn, force=False):
+    """`fn()` at most every `ttl` seconds; on an error the last good value is kept (if any)."""
+    with _slow_lock:
+        hit = _slow.get(name)
+    if hit and not force and time.time() - hit[0] < ttl:
+        return hit[1]
+    try:
+        v = fn()
+    except Exception:
+        if hit:
+            return hit[1]
+        raise
+    with _slow_lock:
+        _slow[name] = (time.time(), v)
+    return v
+
+
+def mrr_balance(api, c, force=False):
+    return slow_read("balance", BALANCE_TTL, lambda: api.balance(c["currency"]), force)
+
+
+def mrr_algo_stats(api, c):
+    return slow_read("algo", ALGO_TTL, lambda: api.algo_stats(c["algo"])["stats"])
+
+
+def rental_complete(r):
+    """True when an entry of MRR's rental list already has what the overview shows (since 2.0:
+    the list carries the same rig, hashrate, price and times as /rental/<id>)."""
+    return (isinstance(r.get("rig"), dict) and isinstance(r.get("hashrate"), dict)
+            and isinstance(r.get("price"), dict) and bool(r.get("start")) and bool(r.get("end"))
+            and "advertised" in r["hashrate"])
+
+
 def mrr_overview(force=False):
     with lock:
         ent = cache["mrr"]
@@ -456,14 +495,16 @@ def mrr_overview(force=False):
     c = cfg()
     try:
         api = mrr_api(c)
-        confirmed, unconfirmed = api.balance(c["currency"])
-        stats = api.algo_stats(c["algo"])["stats"]
+        confirmed, unconfirmed = mrr_balance(api, c, force)
+        stats = mrr_algo_stats(api, c)
         rentals = []
         for r in api.active_rentals():
-            try:
-                d = api.rental(r["id"])
-            except RuntimeError:
-                d = r
+            d = r
+            if not rental_complete(r):      # one call per rental only when the list falls short
+                try:
+                    d = api.rental(r["id"])
+                except RuntimeError:
+                    d = r
             left = mrr_bot.rental_remaining_hours(d)
             length = float(d.get("length") or 0)
             avg = (d.get("hashrate") or {}).get("average") or {}
@@ -540,7 +581,7 @@ def rig_price_sat_th_day(rig, currency, fee_rate):
     return price / mrr_bot.UNIT[unit] * 1e8 * (1 + float(fee_rate or 0))
 
 
-RIG_PRICE_TTL = 600
+RIG_PRICE_TTL = 900
 _rig_prices = {"at": 0, "ids": frozenset(), "data": {}}
 
 
@@ -562,6 +603,7 @@ def rig_prices(rig_ids, c):
     return data
 
 
+GRAPH_TTL = 1800
 _alt = {"at": 0, "rate": None, "error": None}
 _graphs = {}
 
@@ -589,10 +631,11 @@ def alt_rate():
 
 
 def rig_graph(rig_id, hours=24, points=48):
-    """A rig's recent hashrate from MRR (TH/s), averaged into `points` buckets, cached 10 min."""
+    """A rig's recent hashrate from MRR (TH/s), averaged into `points` buckets, cached 30 min
+    (a low-priority call: it waits behind everything else and is skipped when the budget is short)."""
     key = (int(rig_id), int(hours))
     hit = _graphs.get(key)
-    if hit and time.time() - hit[0] < 600:
+    if hit and time.time() - hit[0] < GRAPH_TTL:
         return hit[1]
     api = mrr_api(cfg())
     g = api.call("GET", f"/rig/{key[0]}/graph", {"hours": key[1], "deflation": "true"})
@@ -618,14 +661,39 @@ def rig_graph(rig_id, hours=24, points=48):
     return res
 
 
-_market_rigs = {"at": 0, "rigs": None, "error": None}
+_market_rigs = {"at": 0, "rigs": None, "error": None, "error_at": 0}
 _market_lock = threading.Lock()
+MARKET_FORCE_MIN = 15      # s: "Actualizar mercado" reads MRR again unless the listing is this fresh
 
 
-def market_rigs(max_age, api=None):
-    """MRR's listing of rigs for our algorithm (up to 3 calls), shared by the market card and
-    the price alerts: whoever asks within `max_age` seconds of the last fetch gets that one.
-    Returns (rigs, error); rigs is None only if there was never a good listing."""
+def market_stop_price(c, market):
+    """The highest price (BTC/TH/day, without fee) any user of the listing can care about: the
+    market card's filter (last_10 × max_price_premium), the price alert threshold and the
+    automatic rentals' price_max. MRR lists cheapest first, so pages past it are not read."""
+    if not market:
+        return None
+    cut = market * float(c.get("max_price_premium") or 1.25)
+    try:
+        a = alerts_mod.settings(c)
+        if a.get("enabled") and a.get("threshold"):
+            cut = max(cut, float(a["threshold"]) / 1e8)
+    except Exception:   # noqa: BLE001
+        pass
+    try:
+        r = autorent_mod.settings(c)
+        if r.get("enabled") and r.get("price_max"):
+            cut = max(cut, float(r["price_max"]) / 1e8)
+    except Exception:   # noqa: BLE001
+        pass
+    return cut * 1.05
+
+
+def market_rigs(max_age, api=None, stale_ok=False):
+    """MRR's listing of rigs for our algorithm (cheapest first, it stops at market_stop_price),
+    shared by the market card, the price alerts and automatic rentals: whoever asks within
+    `max_age` seconds of the last fetch gets that one. Returns (rigs, error). On an error rigs is
+    None, except with `stale_ok` (the market card, which says how old it is): then the last good
+    listing comes back with the error. Automatic rentals and alerts never get a stale one."""
     with _market_lock:
         if _market_rigs["rigs"] is not None and time.time() - _market_rigs["at"] < max_age:
             return _market_rigs["rigs"], None
@@ -633,26 +701,30 @@ def market_rigs(max_age, api=None):
         own = api is None
         api = api or mrr_api(c)
         try:
-            rigs = api.rigs(c["algo"])
+            try:
+                market = float(mrr_algo_stats(api, c)["prices"]["last_10"]["amount"])
+            except Exception:   # noqa: BLE001  (no summary: read the whole listing)
+                market = None
+            rigs = api.rigs(c["algo"], stop_price=market_stop_price(c, market), currency=c.get("currency") or "BTC")
             _market_rigs.update(at=time.time(), rigs=rigs, error=None)
             return rigs, None
         except Exception as e:
-            _market_rigs["error"] = str(e)[:200]
-            if not own:
-                raise
-            return None, _market_rigs["error"]
+            _market_rigs.update(error=str(e)[:200], error_at=time.time())
+            return (_market_rigs["rigs"] if stale_ok else None), _market_rigs["error"]
         finally:
             if own:
                 mrr_bot.save_state(api.state)
 
 
-def market_view(budget=None):
+def market_view(budget=None, force=False):
     c = cfg()
     api = mrr_api(c)
-    confirmed, _ = api.balance(c["currency"])
-    market = float(api.algo_stats(c["algo"])["stats"]["prices"]["last_10"]["amount"])
+    confirmed, _ = mrr_balance(api, c)
+    market = float(mrr_algo_stats(api, c)["prices"]["last_10"]["amount"])
     rejected = []
-    rigs, _ = market_rigs(MRR_CACHE_TTL, api)
+    rigs, err = market_rigs(MARKET_FORCE_MIN if force else MRR_CACHE_TTL, api, stale_ok=True)
+    if rigs is None:
+        raise RuntimeError(err or "no se pudo leer el mercado de MRR")
     cands = mrr_bot.candidate_rigs(c, rigs, market, rejected)
     budget = budget if budget is not None else max(0.0, confirmed - c["reserve_btc"])
     fee = 1 + c["fee_rate"]
@@ -681,7 +753,8 @@ def market_view(budget=None):
                         sat_th_day=round(x["price_th_day"] * 1e8),
                         affordable=hours >= x["minh"], hour_cost_total=x["hour_cost"] * fee))
     mrr_bot.save_state(api.state)
-    return {"budget": budget, "market": market, "rigs": rows, "rejected": rej, "best": best, "at": time.time()}
+    return {"budget": budget, "market": market, "rigs": rows, "rejected": rej, "best": best, "at": time.time(),
+            "listing_at": _market_rigs["at"], "listed": len(rigs), "error": err}
 
 
 def plan_view():
@@ -1327,7 +1400,7 @@ def set_own_worker(user, on=True):
     return cur
 
 
-REFUND_EVERY = 600      # seconds between reads of MRR's refunds (one /account/transactions call)
+REFUND_EVERY = 900      # seconds between reads of MRR's refunds (one /account/transactions call)
 _refunds_at = [0.0]
 
 
@@ -1570,7 +1643,7 @@ def telegram_view(c=None):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "mrr-dashboard/1.7.0"
+    server_version = "mrr-dashboard/1.7.1"
 
     def log_message(self, fmt, *args):
         # 1.6.6: args[0] is an HTTPStatus (not a str) when the server logs an error, e.g. a HEAD
@@ -1750,7 +1823,7 @@ class Handler(BaseHTTPRequestHandler):
                                        regions_seen=autorent_regions()))
             if url.path == "/api/market":
                 b = q.get("budget", [None])[0]
-                return self._json(market_view(float(b) if b else None))
+                return self._json(market_view(float(b) if b else None, force="force" in q))
             if url.path == "/api/history":
                 if not AUDIT[0]:
                     return self._json({"history": [], "favorites": []})

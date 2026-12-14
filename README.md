@@ -410,6 +410,23 @@ The Spanish text is the message id (`T('…')` in the page); `www/i18n/<lang>.js
 `python3 tools/i18n_extract.py --missing` lists what a language lacks, and the tests fail
 while any id is untranslated. Corrections and new languages are welcome.
 
+### MRR's API budget (1.7.1)
+
+MRR answers at most 100 requests a minute per key. Every MRR call of the panel goes through
+`ratelimit.py`: a sliding minute of 60 calls (`MRR_CALLS_PER_MIN`), where writes and the list
+of your rentals may use all of it, the market listing, balance and pools three quarters, and the
+sparklines, renewal prices and refunds what is left (they wait a few seconds, otherwise they are
+skipped and asked again later). When MRR says "API Limit Reached" nothing goes out for a minute.
+The overview reads your rentals in one call (the list already has what `/rental/<id>` gave),
+the balance every 5 minutes (at once after renting or extending) and the market summary every
+2 minutes; the market listing stops at the last page that can matter (the market card's price
+filter, the price alert threshold or the automatic rentals' maximum, whichever is higher); a
+rental's pool is read again every 15 minutes; sparklines are kept 30 minutes.
+`GET /api/mrr-calls?minutes=10` shows the calls per kind, with errors and limit hits.
+
+"Actualizar mercado" reads MRR again (unless the listing is under 15 s old) and replaces the
+table; if MRR fails, the card says so and how old the listing it still shows is.
+
 ## Config reference
 
 Keys marked *market* decide which rigs the market card lists (and the upstream bot rents); keys marked *bot* only matter for the upstream bot.

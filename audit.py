@@ -60,6 +60,7 @@ DEFAULTS = {
     "assign_workers": False,     # rewrite each rental's pool user to a worker of its own
     "worker_prefix": "mrr",
     "sync_seconds": 120,
+    "pool_refresh_seconds": 900,  # a known rental's pool is read again after this (new ones at once)
     "sigma": 3.0,
     "offline_after_s": 120,
     "series_hours": 6,
@@ -125,6 +126,7 @@ class Audit:
         self.path = path if os.path.isabs(path) else os.path.join(here, path)
         self.poll = 10
         self._last_prune = 0
+        self._pools = {}             # rental id -> (read at, its first-priority pool): saves MRR calls
         # 1.6.5: connections are opened per operation by many threads; a runtime recovery has to
         # wait until none is open (and hold new ones back) before it moves the files away.
         self._gate = threading.Condition()
@@ -428,10 +430,20 @@ class Audit:
     def sync(self, api, rentals):
         """Read each active rental's pool worker; give rentals that share one a worker of their own."""
         pools = {}
+        t = time.time()
+        live = {str(r["id"]) for r in rentals}
+        for rid in [k for k in self._pools if k not in live]:
+            self._pools.pop(rid, None)
         for r in rentals:
+            rid = str(r["id"])
+            hit = self._pools.get(rid)
+            if hit and hit[1] and t - hit[0] < self.s["pool_refresh_seconds"]:
+                pools[rid] = hit[1]
+                continue
             p = api.call("GET", f"/rental/{r['id']}/pool")
             top = sorted(p.get("pools") or [], key=lambda x: int(x.get("priority") or 0))
-            pools[str(r["id"])] = top[0] if top else None
+            pools[rid] = top[0] if top else None
+            self._pools[rid] = (t, pools[rid])
 
         def worker_of(pool):
             user = (pool or {}).get("user") or ""
@@ -455,6 +467,7 @@ class Audit:
             if self.s["assign_workers"] and pool and (not w or count.get(w, 0) > 1):
                 want = f"{self.s['worker_prefix']}{rid}"
                 set_pool_user(api, rid, pool, addr, want)
+                self._pools[rid] = (t, dict(pool, user=f"{addr}.{want}"))
                 renamed.append({"rental": rid, "from": w, "to": want, "at": now})
                 w, obs = want, now
             self.remember(rid, w, obs, addr, now, pool)
@@ -504,7 +517,7 @@ class Audit:
 
     def finish(self, api, d, now):
         import mrr_bot
-        full = api.call("GET", f"/rental/{d['id']}")
+        full = api.call("GET", f"/rental/{d['id']}", priority="low")   # finished: no hurry, retried next pass
         if not full.get("ended") and int(d.get("end_unix") or 0) > now + 300:
             # not in the active list but MRR does not say it ended and its end is ahead:
             # a missing entry, not a finished rental (judge it when it really ends)

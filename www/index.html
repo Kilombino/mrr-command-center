@@ -1011,12 +1011,19 @@ function drawChart(hist){
   $('#chart-info').textContent = T('últimas {t} · media {avg} TH/s · ahora {now} TH/s · {n} muestras', {t:fmtH(span/3600), avg:avg.toFixed(2), now:last.th.toFixed(2), n:hist.length});
 }
 
-async function loadMarket(){
-  const b=$('#mkt-budget').value; $('#mkt-best').textContent=T('cargando mercado…');
+// force: the "Actualizar mercado" button (re-reads MRR unless the listing is a few seconds old).
+// Answers are numbered: an older one that arrives after a newer one is dropped.
+let mktSeq=0;
+async function loadMarket(force){
+  const seq=++mktSeq, b=$('#mkt-budget').value; $('#mkt-best').textContent=T('cargando mercado…');
   try{
-    const m = await api('/api/market'+(b?'?budget='+b:''));
+    const qs=[b?'budget='+encodeURIComponent(b):'', force===true?'force=1':''].filter(Boolean).join('&');
+    const m = await api('/api/market'+(qs?'?'+qs:''));
+    if(seq!==mktSeq) return;
     const C=L().coin;
-    $('#mkt-best').innerHTML = m.best ? T('Saldo para alquilar: {budget}. Lo que más TH·h da ahora: {rig} {th} TH × {h} h por {cost} (fee incluida)', {budget:`<b>${fmtBtc(m.budget)} ${esc(C)}</b>`, rig:`<b>${esc(m.best.name)}</b>`, th:m.best.adv_th.toFixed(2), h:m.best.hours.toFixed(1), cost:`${fmtBtc(m.best.cost)} ${esc(C)}`}) : T('Con {budget} no alcanza el mínimo de ningún rig usable.', {budget:`${fmtBtc(m.budget)} ${esc(C)}`});
+    $('#t-market tbody').style.opacity='';
+    const staleMsg = m.error ? `<span class="warn">⚠ ${T('MRR no respondió ({err}): el listado es de hace {age}', {err:esc(tsrv(m.error)), age:fmtH(Math.max(0, Date.now()/1000-(m.listing_at||0))/3600)})}</span><br>` : '';
+    $('#mkt-best').innerHTML = staleMsg + (m.best ? T('Saldo para alquilar: {budget}. Lo que más TH·h da ahora: {rig} {th} TH × {h} h por {cost} (fee incluida)', {budget:`<b>${fmtBtc(m.budget)} ${esc(C)}</b>`, rig:`<b>${esc(m.best.name)}</b>`, th:m.best.adv_th.toFixed(2), h:m.best.hours.toFixed(1), cost:`${fmtBtc(m.best.cost)} ${esc(C)}`}) : T('Con {budget} no alcanza el mínimo de ningún rig usable.', {budget:`${fmtBtc(m.budget)} ${esc(C)}`}));
     const favs=new Set(((hist&&hist.favorites)||[]).map(f=>String(f.rig_id))), onlyFav=$('#only-fav').checked;
     const blk=blackMap(), hideBlack=$('#hide-black').checked;
     const rowHtml = r=>{ const bl=blk.get(String(r.id)); return `<tr class="${r.reason?'rejected ':''}${r.affordable?'':'muted'} ${favs.has(String(r.id))?'fav':''} ${bl?'black':''} ${m.best&&String(m.best.rig)===String(r.id)?'best':''}">
@@ -1033,7 +1040,7 @@ async function loadMarket(){
       + (rej.length ? `<tr class="sep"><td colspan="13">${T('Descartados por los filtros ({n}): se pueden alquilar igual, mira el motivo', {n:rej.length})}</td></tr>` + rej.map(rowHtml).join('') : '');
     loadSparks();
     $('#mkt-mrr-cnt').textContent = T('{n} usables', {n:m.rigs.length})+(rej.length?' · '+T('{n} descartados', {n:rej.length}):'');
-    $('#mkt-info').textContent = m.rigs.length ? 'MRR: '+m.rigs.length+' rigs' : '';
+    $('#mkt-info').textContent = m.rigs.length ? 'MRR: '+m.rigs.length+' rigs'+(m.listing_at?' · '+new Date(m.listing_at*1000).toLocaleTimeString():'') : '';
     $('#t-market tbody').querySelectorAll('button[data-fav]').forEach(b=>b.onclick=async()=>{
       try{ await api('/api/favorite',{rig:b.dataset.fav,name:b.dataset.name,on:!b.classList.contains('on')}); await loadHistory(); loadMarket(); }catch(e){ toast(e.message,true); } });
     $('#t-market tbody').querySelectorAll('button[data-black]').forEach(b=>b.onclick=async()=>{
@@ -1053,19 +1060,23 @@ async function loadMarket(){
         {big:true, yes:T('Sí, alquilar'), no:T('No, cancelar')})) return;
       try{ const r=await api('/api/rent',{rig:id,hours}); toast(tsrv(r.summary)); refresh(true); loadMarket(); loadAudit(); }catch(e){ toast(e.message,true); }
     });
-  }catch(e){ $('#mkt-best').textContent=T('error: {err}', {err:e.message}); }
+  }catch(e){ if(seq!==mktSeq) return; $('#t-market tbody').style.opacity='.45';
+    $('#mkt-best').textContent=T('error: {err}', {err:e.message})+' · '+T('la tabla de abajo es la de antes'); }
 }
 
 // Recent hashrate of each market rig (MRR's graph), drawn as a sparkline, a few at a time.
 let sparkRun = 0;
-async function loadSparks(){
-  const run = ++sparkRun, cvs=[...document.querySelectorAll('canvas.spark')];
-  const one = async cv=>{ if(run!==sparkRun) return;
+// MRR's graphs are the lowest priority of the panel's API budget: the ones refused now are
+// asked again once, 90 s later.
+async function loadSparks(retry){
+  const run = retry ? sparkRun : ++sparkRun, cvs=retry || [...document.querySelectorAll('canvas.spark')], failed=[];
+  const one = async cv=>{ if(run!==sparkRun || !cv.isConnected) return;
     try{ const g=await api('/api/rig-graph?id='+cv.dataset.rig), adv=parseFloat(cv.dataset.adv); drawSpark(cv, g.th, adv);
       const cell=document.getElementById('p24-'+cv.dataset.rig), vals=(g.th||[]).filter(v=>v!=null);
       if(cell){ const r=vals.length&&adv?vals.reduce((s,v)=>s+v,0)/vals.length/adv:null; cell.textContent=r!=null?Math.round(r*100)+'%':'–'; cell.className='pc p24 '+pcls(r); } }
-    catch(e){ cv.title=T('sin datos: {err}', {err:e.message}); } };
+    catch(e){ cv.title=T('sin datos: {err}', {err:e.message}); failed.push(cv); } };
   for(let i=0;i<cvs.length;i+=4) await Promise.all(cvs.slice(i,i+4).map(one));
+  if(failed.length && !retry) setTimeout(()=>{ if(run===sparkRun) loadSparks(failed); }, 90000);
 }
 // Same thresholds and colours as the 24 h sparkline: >=90% green, >=70% yellow, below red.
 function pcls(r){ return r==null?'':r>=0.9?'pg':r>=0.7?'py':'pr'; }
@@ -1095,9 +1106,9 @@ $('#cfg').oninput = ()=>{ $('#cfg').dataset.dirty='1'; };
 $('#cfg').onsubmit = async ev=>{ ev.preventDefault(); const fd=new FormData(ev.target); const body={}; for(const [k,v] of fd.entries()) body[k]=v;
   try{ const r=await api('/api/config',body); toast(T('Guardado: {what}', {what:Object.keys(r.applied).join(', ')})); delete $('#cfg').dataset.dirty; refresh(); }catch(e){ toast(e.message,true);} };
 $('#btn-market').onclick = async ev=>{ const b=ev.currentTarget; b.disabled=true; b.textContent='⟳ '+T('Actualizando…');
-  try{ await loadMarket(); } finally { b.disabled=false; b.textContent='⟳ '+T('Actualizar mercado'); } };
-$('#only-fav').onchange = loadMarket;
-$('#hide-black').onchange = loadMarket;
+  try{ await loadMarket(true); } finally { b.disabled=false; b.textContent='⟳ '+T('Actualizar mercado'); } };
+$('#only-fav').onchange = ()=>loadMarket();
+$('#hide-black').onchange = ()=>loadMarket();
 $('#rent-addr').oninput = ()=>{ $('#rent-addr').dataset.dirty='1'; };
 $('#btn-addr').onclick = async()=>{ const v=$('#rent-addr').value.trim();
   if(!await confirmDlg(v?`<b>${T('Fijar la address de cobro')}</b><p class="mono" style="word-break:break-all">${esc(v)}</p><p class="muted">${T('Los alquileres que hagas desde aquí minarán a ella. Los que ya están en marcha no cambian.')}</p>`:'<b>'+T('Quitar la address fija')+'</b><p class="muted">'+T('Los alquileres nuevos usarán la del perfil de pool de MRR.')+'</p>')) return;
@@ -1304,7 +1315,7 @@ document.querySelectorAll('.coll').forEach(c=>{
 });
 
 Promise.all([refresh(), loadHistory()]).then(loadMarket).then(loadAlerts).then(loadAutorent); loadLogs();
-setInterval(refresh, 15000); setInterval(loadMarket, 5*60000); setInterval(loadLogs, 60000); setInterval(loadAlerts, 60000); setInterval(loadAutorent, 60000);
+setInterval(refresh, 15000); setInterval(()=>loadMarket(), 5*60000); setInterval(loadLogs, 60000); setInterval(loadAlerts, 60000); setInterval(loadAutorent, 60000);
 // ---------------------------------------------------------------- rental audit (audit.py)
 let audit=null;
 const PAL=['#ffb347','#19d7ff','#3cf59a','#ff6bd6','#ffd23f','#a98bff','#ff7a45','#7eeaff','#9be15d','#ff3b5c','#f7931a','#5ad1c8'];
