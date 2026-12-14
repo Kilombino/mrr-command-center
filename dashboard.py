@@ -1824,7 +1824,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(dict(ALERT[0].view(), enabled=True, telegram=telegram_view(),
                                        regions_seen=autorent_regions()))
             if url.path == "/api/tidehash":
-                return self._json(TIDE.view(force="force" in q))
+                with lock:      # MRR's cheapest rig from the cached overview: no MRR call here
+                    low = ((((cache["mrr"].get("data") or {}).get("market")) or {}).get("lowest"))
+                return self._json(TIDE.view(force="force" in q, mrr_lowest=low,
+                                            fee_rate=cfg().get("fee_rate")))
             if url.path == "/api/market":
                 b = q.get("budget", [None])[0]
                 return self._json(market_view(float(b) if b else None, force="force" in q))

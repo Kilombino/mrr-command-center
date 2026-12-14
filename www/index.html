@@ -498,6 +498,7 @@ body.nobot .bot-ui{display:none!important}
       <div class="cbody">
     <div class="tidebox">
       <div class="line" id="tide-sum"></div>
+      <div class="line" id="tide-vs"></div>
       <div class="scroll"><table id="t-tide"><thead><tr>
         <th>USD/TH/día</th><th class="tide-unit-day">sats/TH/día</th><th title="Velocidad pedida">TH/s</th><th title="Lo que recibe ahora">Ahora</th><th>Quedan TH·día</th><th>Termina en</th><th>Estado</th>
       </tr></thead><tbody></tbody></table></div>
@@ -1100,6 +1101,17 @@ async function loadTide(force){
     '<a class="tidego" href="'+esc(t.url)+'" target="_blank" rel="noopener">'+T('Pedir en TideHash')+' ↗</a>',
     '<span class="muted">'+(t.error?esc(T('error: {err}', {err:t.error}))+' · ':'')+(t.at?new Date(t.at*1000).toLocaleTimeString():'')+'</span>'
   ].filter(Boolean).join(' · ');
+  const c=t.vs_mrr, vs=$('#tide-vs');
+  if(c){
+    const alt=x=>altOf(x)?' <small class="muted">(≈ '+esc(altOf(x))+')</small>':'';
+    const sign=c.pct>=0?'+':'−';
+    vs.innerHTML = T('vs MRR más barato: {mrr} (+{fee} % comisión = {total}) {unit} → TideHash {pct}', {
+      mrr:'<b>'+units(c.mrr_btc_th_day)+'</b>', fee:Math.round(c.fee_rate*100),
+      total:'<b>'+units(c.mrr_fee_btc_th_day)+'</b>'+alt(c.mrr_fee_btc_th_day), unit:esc(T('{u}/TH/día', {u})),
+      pct:'<b class="'+(c.cheaper?'ok':'bad')+'">'+sign+Math.abs(c.pct).toFixed(0)+' %</b>'});
+    vs.title = T('Puja mínima de TideHash (USD) pasada con su precio de BTC en USD, frente al rig más barato de MRR ahora («mín» del mercado) con la comisión de MRR. Los dos cobran por TH·día entregado. Verde: TideHash más barato; rojo: más caro.');
+    vs.style.display='';
+  } else vs.style.display='none';
   $('#t-tide tbody').innerHTML = (d.bids||[]).map(b=>`<tr><td class="mono">$${b.price_usd_th_day}</td><td class="mono">${sat(b.price_btc_th_day)}</td><td>${th(b.speed_ths)}</td><td>${th(b.current_ths)}</td><td>${b.remaining_th_days!=null?b.remaining_th_days.toFixed(1):'–'}</td><td>${b.eta_hours!=null?fmtH(b.eta_hours):'–'}</td><td>${esc(tsrv(b.state))}</td></tr>`).join('')
     || `<tr><td colspan="7" class="muted">${T('sin pujas')}</td></tr>`;
 }

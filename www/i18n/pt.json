@@ -1064,5 +1064,7 @@
  "libre {free} de {cap}": "{free} livres de {cap}",
  "pedidos abiertos": "pedidos abertos",
  "sin pujas": "sem lances",
- "Puja mínima: {usd}": "Lance mínimo: {usd}"
+ "Puja mínima: {usd}": "Lance mínimo: {usd}",
+ "vs MRR más barato: {mrr} (+{fee} % comisión = {total}) {unit} → TideHash {pct}": "vs MRR mais barato: {mrr} (+{fee} % comissão = {total}) {unit} → TideHash {pct}",
+ "Puja mínima de TideHash (USD) pasada con su precio de BTC en USD, frente al rig más barato de MRR ahora («mín» del mercado) con la comisión de MRR. Los dos cobran por TH·día entregado. Verde: TideHash más barato; rojo: más caro.": "Lance mínimo da TideHash (USD) convertido ao preço do BTC em USD dela, frente ao rig mais barato do MRR agora (o «mín» do mercado) com a comissão do MRR. Os dois cobram por TH·dia entregue. Verde: TideHash mais barato; vermelho: mais caro."
 }

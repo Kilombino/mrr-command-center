@@ -87,6 +87,20 @@ def parse(pricing, stats, book, top=8):
     }
 
 
+def compare(tide_btc_th_day, mrr_lowest_btc_th_day, fee_rate):
+    """TideHash's minimum bid against the cheapest MRR rig with MRR's fee, both in BTC per TH per
+    day (each is paid per TH-day delivered). pct > 0: TideHash is dearer. None if a side is missing."""
+    try:
+        tide, low, fee = float(tide_btc_th_day), float(mrr_lowest_btc_th_day), float(fee_rate or 0)
+    except (TypeError, ValueError):
+        return None
+    if tide <= 0 or low <= 0:
+        return None
+    mrr = low * (1 + fee)
+    return {"mrr_btc_th_day": low, "mrr_fee_btc_th_day": mrr, "fee_rate": fee,
+            "tide_btc_th_day": tide, "pct": (tide / mrr - 1) * 100, "cheaper": tide < mrr}
+
+
 class TideHash:
     def __init__(self, cfg_fn, get=http_get, clock=time.time, limiter=LIMITER):
         self.cfg_fn, self.get, self.clock, self.limiter = cfg_fn, get, clock, limiter
@@ -105,7 +119,15 @@ class TideHash:
         self.limiter.note(key, "low", "ok")
         return out
 
-    def view(self, force=False):
+    def view(self, force=False, mrr_lowest=None, fee_rate=None):
+        """The box; with MRR's cheapest price (BTC/TH/day, from the cached overview) and its fee
+        rate, also the comparison."""
+        v = self._view(force)
+        if v.get("enabled") and v.get("data"):
+            v["vs_mrr"] = compare(v["data"].get("min_bid_btc_th_day"), mrr_lowest, fee_rate)
+        return v
+
+    def _view(self, force=False):
         s = settings(self.cfg_fn())
         if not s["enabled"]:
             return {"enabled": False}

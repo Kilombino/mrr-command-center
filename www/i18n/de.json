@@ -1064,5 +1064,7 @@
  "libre {free} de {cap}": "{free} frei von {cap}",
  "pedidos abiertos": "Bestellungen offen",
  "sin pujas": "keine Gebote",
- "Puja mínima: {usd}": "Mindestgebot: {usd}"
+ "Puja mínima: {usd}": "Mindestgebot: {usd}",
+ "vs MRR más barato: {mrr} (+{fee} % comisión = {total}) {unit} → TideHash {pct}": "vs günstigstes MRR: {mrr} (+{fee} % Gebühr = {total}) {unit} → TideHash {pct}",
+ "Puja mínima de TideHash (USD) pasada con su precio de BTC en USD, frente al rig más barato de MRR ahora («mín» del mercado) con la comisión de MRR. Los dos cobran por TH·día entregado. Verde: TideHash más barato; rojo: más caro.": "Mindestgebot von TideHash (USD), umgerechnet mit seinem BTC-Preis in USD, gegen den günstigsten MRR-Rig jetzt („min“ des Markts) mit MRR-Gebühr. Beide berechnen pro gelieferten TH-Tag. Grün: TideHash günstiger; rot: teurer."
 }

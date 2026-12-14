@@ -112,6 +112,24 @@ class TideHashTests(unittest.TestCase):
         self.assertEqual(len(asked), 1)
         self.assertTrue(v["error"])
 
+    def test_compare_with_the_cheapest_mrr_rig(self):
+        # MRR's cheapest 1800 sats/TH/day, +3 % fee = 1854; TideHash 1.25 USD at 50,000 USD/BTC = 2500
+        c = tidehash.compare(1.25 / 50000, 1800e-8, 0.03)
+        self.assertAlmostEqual(c["mrr_fee_btc_th_day"] * 1e8, 1854)
+        self.assertAlmostEqual(c["pct"], (2500 / 1854 - 1) * 100)
+        self.assertFalse(c["cheaper"])
+        self.assertTrue(tidehash.compare(1000e-8, 1800e-8, 0.03)["cheaper"])
+        self.assertIsNone(tidehash.compare(None, 1800e-8, 0.03))
+        self.assertIsNone(tidehash.compare(1e-5, None, 0.03))
+
+    def test_view_carries_the_comparison_without_asking_mrr(self):
+        t, asked, _ = make()
+        v = t.view(mrr_lowest=1800e-8, fee_rate=0.03)
+        self.assertEqual(len(asked), 3)                         # only TideHash's three reads
+        self.assertTrue(all("tidehash.com" in u for u in asked))
+        self.assertAlmostEqual(v["vs_mrr"]["mrr_fee_btc_th_day"] * 1e8, 1854)
+        self.assertIsNone(t.view()["vs_mrr"])                   # no cached MRR market: no line
+
 
 if __name__ == "__main__":
     unittest.main()
