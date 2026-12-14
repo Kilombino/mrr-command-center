@@ -1795,6 +1795,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(plan_view())
             if url.path == "/api/log":
                 return self._json({"bot": bot_log() if cfg().get("bot_ui") else [], "gateway": gateway_log()})
+            if url.path == "/api/mrr-calls":
+                mins = q.get("minutes", ["10"])[0]
+                return self._json(mrr_bot.LIMITER.stats(max(1, min(60, int(mins) if mins.isdigit() else 10))))
             return self._json({"error": "not found"}, 404)
         except Exception as e:
             return self._json({"error": str(e)}, 500)
