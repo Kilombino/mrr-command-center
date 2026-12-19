@@ -48,6 +48,7 @@ NUMS = ("th_min", "th_max", "last24_min_pct", "rpi_min", "perf24_min_pct", "perf
         "price_max", "hour_max", "hours_min", "hours_max", "daily_budget", "max_per_rental")
 GRAPH_LOOKUPS = 8            # MRR graph calls per pass at most (only when a 24 h filter is set)
 RECENT_S = 600               # a rental just made holds its slot this long even before MRR lists it
+WAKE_MIN_GAP_S = 10         # a fresh listing wakes the automatic rentals, at most once every this long
 SIM_REPEAT_S = 6 * 3600      # a simulated pick of the same rig is logged again only after this
 LOG_MAX = 300
 
@@ -401,14 +402,27 @@ class AutoRent:
             self._save()
         return summary
 
-    def loop(self, stop=None):
+    def loop(self, stop=None, wake=None, min_gap=WAKE_MIN_GAP_S, first_wait=30):
+        """A pass every interval_min, and also as soon as `wake` is set: the dashboard sets it when
+        a fresh MRR listing comes in (the market card, the price alerts), so a cheap rig the alerts
+        just announced is looked at with that same listing instead of up to a minute later."""
         stop = stop or threading.Event()
-        stop.wait(30)
+        stop.wait(first_wait)
         while not stop.is_set():
+            started = self.now()
             try:
                 r = self.check()
                 if r.get("rented"):
                     self.log(f"rented {len(r['rented'])} rig(s): {', '.join(r['rented'])}")
             except Exception as e:      # noqa: BLE001 - never kill the loop
                 self.log(f"check failed: {e}")
-            stop.wait(max(60, int(self.get_settings()["interval_min"]) * 60))
+            if wake is not None:
+                wake.clear()            # our own listing fetch set it: that one was just looked at
+            until = started + max(60, int(self.get_settings()["interval_min"]) * 60)
+            while not stop.is_set():
+                left = until - self.now()
+                if left <= 0:
+                    break
+                if wake is not None and wake.is_set() and self.now() - started >= min_gap:
+                    break
+                stop.wait(min(left, 1.0) if wake is not None else left)

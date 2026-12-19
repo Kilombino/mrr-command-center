@@ -9,6 +9,8 @@ import stat
 import sys
 import tempfile
 import unittest
+import threading
+import time
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -261,3 +263,48 @@ class DashboardSide(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LoopWake(unittest.TestCase):
+    """A fresh listing (the wake event) starts a pass before interval_min is over."""
+
+    def _runner(self, passes):
+        ar = autorent.AutoRent.__new__(autorent.AutoRent)
+        ar.now = time.time
+        ar.log = lambda m: None
+        ar.get_settings = lambda: dict(autorent.DEFAULTS, interval_min=60)
+
+        def check():
+            passes.append(time.time())
+            return {}
+        ar.check = check
+        return ar
+
+    def test_wake_starts_a_pass_early(self):
+        passes, stop, wake = [], threading.Event(), threading.Event()
+        ar = self._runner(passes)
+        t = threading.Thread(target=ar.loop, kwargs=dict(stop=stop, wake=wake, min_gap=0.2, first_wait=0))
+        t.start()
+        time.sleep(0.5)
+        self.assertEqual(len(passes), 1)        # the first pass; the next is an hour away
+        wake.set()
+        time.sleep(1.5)
+        stop.set()
+        t.join(3)
+        self.assertEqual(len(passes), 2)
+
+    def test_own_fetch_does_not_loop(self):
+        passes, stop, wake = [], threading.Event(), threading.Event()
+        ar = self._runner(passes)
+        orig = ar.check
+
+        def check_and_fetch():
+            wake.set()                          # the pass's own listing fetch sets it
+            return orig()
+        ar.check = check_and_fetch
+        t = threading.Thread(target=ar.loop, kwargs=dict(stop=stop, wake=wake, min_gap=0.2, first_wait=0))
+        t.start()
+        time.sleep(1.5)
+        stop.set()
+        t.join(3)
+        self.assertEqual(len(passes), 1)

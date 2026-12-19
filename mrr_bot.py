@@ -219,8 +219,25 @@ class MRR:
                 break
         return out
 
+    RENTAL_PAGE = 25    # MRR returns at most 25 rentals a call whatever "limit" asks for
+
     def active_rentals(self):
-        return self.call("GET", "/rental", {"type": "renter", "history": "false", "limit": 50})["rentals"]
+        """Every running rental: MRR pages them 25 at a time ("total" says how many there are), so
+        one call missed any past the 25th (19 Dec 2026: 34 running, the dashboard showed 25)."""
+        out, start = [], 0
+        while True:
+            d = self.call("GET", "/rental", {"type": "renter", "history": "false",
+                                              "limit": self.RENTAL_PAGE, "start": start})
+            page = d.get("rentals") or []
+            out.extend(page)
+            try:
+                total = int(d.get("total"))
+            except (TypeError, ValueError):
+                total = None
+            start += len(page)
+            if not page or (total is not None and start >= total) or (total is None and len(page) < self.RENTAL_PAGE) \
+                    or start >= 1000:
+                return out
 
     def rental(self, rid):
         return self.call("GET", f"/rental/{rid}")
