@@ -664,6 +664,12 @@ body.nobot .bot-ui{display:none!important}
       <label class="chk"><input type="checkbox" id="ar-allow_new"> también rigs nuevos (sin RPI)</label>
       <label class="wide">Regiones (ninguna marcada = todas)<div class="chips" id="ar-regions"></div></label>
     </div>
+    <div class="ar-sub">Re-alquilar al vuelo</div>
+    <div class="pa-grid">
+      <label class="chk wide"><input type="checkbox" id="ar-rerent_enabled"> re-alquilar en cuanto vuelvan al mercado los rigs cuyo último alquiler terminado dio al menos este % de lo pagado</label>
+      <label>Desde (% de lo pagado)<input id="ar-rerent_min_pct" type="number" min="1" max="500" step="any" placeholder="100"></label>
+      <span class="muted wide" style="font-size:12px">Esos rigs se saltan los filtros de calidad de arriba (regiones, hashrate, precio mínimo, RPI, rigs nuevos, perf 30 min y 24 h) y van primero; siguen valiendo el precio máximo, el máximo por hora, las horas, los límites de abajo y la lista negra. Mira el historial de terminados del panel (7 días); los alquileres compartidos no cuentan.</span>
+    </div>
     <div class="ar-sub">Límites (obligatorios para alquilar de verdad)</div>
     <div class="pa-grid">
       <label class="imp"><span>Presupuesto diario (<span class="ar-unit">sats</span>, últimas 24 h)</span><input id="ar-daily_budget" type="number" min="0" step="any" placeholder="obligatorio"></label>
@@ -1282,7 +1288,7 @@ try{ if(localStorage.getItem(HIDE_KEY)==='1') setHide(true, false); }catch(e){}
 
 // ---------------------------------------------------------------- 1.6.5: automatic rentals
 let AR=null;
-const AR_NUM=['price_max','price_min','rpi_min','hour_max','th_min','th_max','last24_min_pct','perf24_min_pct','perf30_min_pct','hours_min','hours_max','daily_budget','max_per_rental','max_concurrent','interval_min'];
+const AR_NUM=['price_max','price_min','rpi_min','hour_max','th_min','th_max','last24_min_pct','perf24_min_pct','perf30_min_pct','hours_min','hours_max','daily_budget','max_per_rental','max_concurrent','interval_min','rerent_min_pct'];
 AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e) e.addEventListener('input',()=>e.dataset.dirty='1'); });
 const arN=x=>x==null?'–':Math.round(x).toLocaleString();
 function arFill(v){
@@ -1292,8 +1298,8 @@ function arFill(v){
   document.querySelectorAll('.ar-unit').forEach(e=>e.textContent=u);
   $('#ar-sw').className='switch'+(on?' on':''); $('#ar-label').innerHTML=T('alquiler automático:')+' '+(!on?T('apagado'):real?'<span class="ar-real">'+T('ALQUILANDO DE VERDAD')+'</span>':'<span class="ar-simtag">'+T('simulando')+'</span>');
   $(s.simulate?'#ar-sim':'#ar-real').checked=true;
-  AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e&&!e.dataset.dirty) e.value=(k==='max_concurrent'||k==='interval_min')?s[k]:(s[k]?s[k]:''); });
-  $('#ar-allow_new').checked=!!s.allow_new;
+  AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e&&!e.dataset.dirty) e.value=(k==='max_concurrent'||k==='interval_min'||k==='rerent_min_pct')?s[k]:(s[k]?s[k]:''); });
+  $('#ar-allow_new').checked=!!s.allow_new; $('#ar-rerent_enabled').checked=!!s.rerent_enabled;
   const regs=[...new Set([...(v.regions_seen||[]), ...(s.regions||[])])].sort();
   const box=$('#ar-regions'); if(!box.dataset.dirty) box.innerHTML=regs.length?regs.map(r=>`<label><input type="checkbox" value="${esc(r)}" ${(s.regions||[]).includes(r)?'checked':''}> ${flag(r)}</label>`).join(''):'<span class="muted">'+T('(abre el mercado para ver las regiones)')+'</span>';
   box.onchange=()=>box.dataset.dirty='1';
@@ -1308,15 +1314,15 @@ function arRes(l, u){
   const head=`<div style="font-size:13px;margin-bottom:6px"><b>${l.mode==='real'?T('Última pasada'):T('Simulación')} (${when})</b>: ${l.plan.length?(l.mode==='real'?T('alquilaría/alquiló {n} rig(s)', {n:l.plan.length}):T('alquilaría {n} rig(s)', {n:l.plan.length})):T('nada dentro de tus rangos')} · ${T('{n} dentro de los filtros', {n:l.candidates})} · ${T('huecos {n}', {n:l.slots})}${l.left!=null?' · '+T('quedan {left} {unit} de presupuesto', {left:arN(l.left), unit:esc(u)}):''}${l.error?' · <span class="bad">'+esc(tsrv(l.error))+'</span>':''}</div>`
     + (Object.keys(why).length?`<div class="muted" style="font-size:12px;margin-bottom:6px">${T('Descartados:')} ${Object.entries(why).map(([k,n])=>esc(k)+(n>1?' ×'+n:'')).join(' · ')}</div>`:'');
   el.innerHTML=head+(l.plan.length?`<div class="scroll"><table><thead><tr><th>Rig</th><th>${T('Región')}</th><th>Hashrate</th><th>RPI</th><th>${esc(u)}/${T('TH/día')}</th><th>${esc(u)}/h (fee)</th><th>${T('Horas')}</th><th>${T('Coste')}</th><th>Perf 30 min</th><th>Perf 24 h</th></tr></thead><tbody>${
-    l.plan.map(i=>`<tr><td class="rig"><a href="https://www.miningrigrentals.com/rigs/${esc(i.id)}" target="_blank" rel="noopener">${esc(i.id)}</a><small>${esc(i.name)}</small></td><td>${flag(i.region)}</td><td>${fmtTh(i.th)}</td><td>${i.rpi==null?T('nuevo'):Math.round(i.rpi)}</td><td class="mono">${arN(i.price)}</td><td class="mono">${arN(i.hour_fee)}</td><td>${i.hours} h</td><td class="mono"><b>${arN(i.cost)}</b></td><td>${i.perf30!=null?Math.round(i.perf30)+'%':'–'}</td><td>${i.perf24!=null?Math.round(i.perf24)+'%':'–'}</td></tr>`).join('')}</tbody></table></div>`:'');
+    l.plan.map(i=>`<tr><td class="rig"><a href="https://www.miningrigrentals.com/rigs/${esc(i.id)}" target="_blank" rel="noopener">${esc(i.id)}</a><small>${esc(i.name)}</small>${i.proven!=null?`<small title="${esc(T('re-alquilar al vuelo'))}">↻ ${T('su último alquiler dio el {pct} %', {pct:Math.round(i.proven)})}</small>`:''}</td><td>${flag(i.region)}</td><td>${fmtTh(i.th)}</td><td>${i.rpi==null?T('nuevo'):Math.round(i.rpi)}</td><td class="mono">${arN(i.price)}</td><td class="mono">${arN(i.hour_fee)}</td><td>${i.hours} h</td><td class="mono"><b>${arN(i.cost)}</b></td><td>${i.perf30!=null?Math.round(i.perf30)+'%':'–'}</td><td>${i.perf24!=null?Math.round(i.perf24)+'%':'–'}</td></tr>`).join('')}</tbody></table></div>`:'');
 }
 function arLog(log, u){
   const el=$('#ar-log'); if(!log.length){ el.innerHTML=''; return; }
   el.innerHTML=`<div class="ar-sub">${T('Registro de alquileres automáticos')}</div><div class="scroll"><table><thead><tr><th>${T('Cuándo')}</th><th>${T('Modo')}</th><th>Rig</th><th>Hashrate</th><th>${T('Horas')}</th><th>${esc(u)}/${T('TH/día')}</th><th>${T('Coste')}</th><th>${T('Resultado')}</th></tr></thead><tbody>${
-    log.slice(0,30).map(e=>`<tr><td class="mono">${new Date(e.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${e.mode==='real'?'<span class="ar-real">'+T('real')+'</span>':'<span class="ar-simtag">'+T('simulado')+'</span>'}</td><td class="rig">${esc(e.rig)}<small>${esc(e.name)}</small></td><td>${fmtTh(e.th||0)}</td><td>${e.hours} h</td><td class="mono">${arN(e.price)}</td><td class="mono">${arN(e.cost)}</td><td>${e.mode!=='real'?'<span class="muted">'+T('lo habría alquilado')+'</span>':e.ok?'<span class="ok">'+T('alquiler {id}', {id:esc(e.rental||'')})+'</span>':'<span class="bad">'+esc(tsrv(e.error||'error'))+'</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+    log.slice(0,30).map(e=>`<tr><td class="mono">${new Date(e.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${e.mode==='real'?'<span class="ar-real">'+T('real')+'</span>':'<span class="ar-simtag">'+T('simulado')+'</span>'}</td><td class="rig">${esc(e.rig)}<small>${esc(e.name)}</small>${e.proven!=null?`<small>↻ ${T('su último alquiler dio el {pct} %', {pct:Math.round(e.proven)})}</small>`:''}</td><td>${fmtTh(e.th||0)}</td><td>${e.hours} h</td><td class="mono">${arN(e.price)}</td><td class="mono">${arN(e.cost)}</td><td>${e.mode!=='real'?'<span class="muted">'+T('lo habría alquilado')+'</span>':e.ok?'<span class="ok">'+T('alquiler {id}', {id:esc(e.rental||'')})+'</span>':'<span class="bad">'+esc(tsrv(e.error||'error'))+'</span>'}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function arBody(){ const b={}; AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e) b[k]=e.value===''?0:e.value; });
-  b.allow_new=$('#ar-allow_new').checked; b.regions=[...document.querySelectorAll('#ar-regions input:checked')].map(x=>x.value); return b; }
+  b.allow_new=$('#ar-allow_new').checked; b.rerent_enabled=$('#ar-rerent_enabled').checked; if(!+b.rerent_min_pct) b.rerent_min_pct=100; b.regions=[...document.querySelectorAll('#ar-regions input:checked')].map(x=>x.value); return b; }
 function arClean(){ AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e) delete e.dataset.dirty; }); delete $('#ar-regions').dataset.dirty; }
 async function arConfirmReal(b){
   const u=(AR&&AR.unit)||'sats';

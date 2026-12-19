@@ -2194,7 +2194,8 @@ def main():
             autorent_busy, lambda: alert_lists()[1], alert_ctx, lambda rid: rig_graph(rid, 24, 48, priority="normal"),
             lambda rid, hours, max_cost: manual_rent(rid, hours, max_cost=max_cost, source="auto"), autorent_notify,
             read_only=c_ro, switch_off=lambda why: write_config_key("autorent.enabled", False),
-            precheck_error=PrecheckError)
+            precheck_error=PrecheckError,
+            get_history=lambda: AUDIT[0].history()["history"] if AUDIT[0] else [])
         threading.Thread(target=AUTORENT[0].loop, kwargs={"wake": MARKET_FRESH}, daemon=True,
                          name="automatic rentals").start()
     if AUDIT[0]:

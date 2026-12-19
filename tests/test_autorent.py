@@ -308,3 +308,63 @@ class LoopWake(unittest.TestCase):
         stop.set()
         t.join(3)
         self.assertEqual(len(passes), 1)
+
+
+class RerentOnTheFly(unittest.TestCase):
+    HIST = [
+        {"rig_id": "1", "pct": 104.0, "verdict": "over", "finished": 200},
+        {"rig_id": "1", "pct": 80.0, "verdict": "short", "finished": 100},     # older: the last one counts
+        {"rig_id": "2", "pct": 99.0, "verdict": "ok", "finished": 300},
+        {"rig_id": "3", "pct": 150.0, "verdict": "shared", "finished": 300},   # shared: not measured apart
+        {"rig_id": "4", "pct": 70.0, "verdict": "short", "finished": 300},
+        {"rig_id": "4", "pct": 120.0, "verdict": "over", "finished": 100},
+    ]
+
+    def test_proven_rigs_uses_the_last_finished_rental(self):
+        self.assertEqual(autorent.proven_rigs(self.HIST, 100), {"1": 104.0})
+        self.assertEqual(autorent.proven_rigs(self.HIST, 95), {"1": 104.0, "2": 99.0})
+        self.assertEqual(autorent.proven_rigs([], 100), {})
+
+    def test_off_by_default(self):
+        self.assertFalse(autorent.DEFAULTS["rerent_enabled"])
+        self.assertEqual(autorent.DEFAULTS["rerent_min_pct"], 100.0)
+        # switched off, a proven rig outside the regions is not even a candidate
+        ev = autorent.evaluate(S(regions=["ap"]), [rig(1, 2000, region="eu")], CTX, proven={"1": 104.0})
+        self.assertEqual(ev["plan"], [])
+
+    def test_skips_quality_filters_and_goes_first(self):
+        s = S(rerent_enabled=True, regions=["ap"], rpi_min=95, th_min=50, perf30_min_pct=90, price_min=1000,
+              max_concurrent=1)
+        rigs = [rig(9, 1500, th=60, rpi=99, region="ap"),               # passes every filter, cheaper
+                rig(1, 2500, th=10, rpi=60, region="eu", perf30=0.5)]   # proven: fails them all
+        ev = autorent.evaluate(s, rigs, CTX, proven={"1": 104.0})
+        self.assertEqual([i["id"] for i in ev["plan"]], ["1"])
+        self.assertEqual(ev["plan"][0]["proven"], 104.0)
+
+    def test_no_graph_lookup_for_a_proven_rig(self):
+        calls = []
+
+        def graph(rid):
+            calls.append(rid)
+            return {"th": [1.0] * 48}
+        s = S(rerent_enabled=True, perf24_min_pct=95)
+        ev = autorent.evaluate(s, [rig(1, 2000)], CTX, graph=graph, proven={"1": 100.0})
+        self.assertEqual([i["id"] for i in ev["plan"]], ["1"])
+        self.assertEqual(calls, [])
+
+    def test_money_limits_and_blacklist_still_apply(self):
+        s = S(rerent_enabled=True, price_max=3000, hour_max=0)
+        p = {"1": 110.0, "2": 110.0, "3": 110.0}
+        ev = autorent.evaluate(s, [rig(1, 3500), rig(2, 2000), rig(3, 2000)], CTX, black={"2"}, busy={"3"},
+                               proven=p)
+        self.assertEqual(ev["plan"], [])
+        why = {x["id"]: x["why"] for x in ev["skipped"]}
+        self.assertEqual(why, {"1": "caro", "2": "lista negra", "3": "ya lo tienes alquilado"})
+        ev = autorent.evaluate(S(rerent_enabled=True, daily_budget=100), [rig(1, 2000)], CTX, proven={"1": 110.0})
+        self.assertEqual(ev["plan"], [])
+
+    def test_clean_validates(self):
+        self.assertEqual(autorent.clean({"rerent_enabled": "on", "rerent_min_pct": "95"}),
+                         {"rerent_enabled": True, "rerent_min_pct": 95.0})
+        with self.assertRaises(ValueError):
+            autorent.clean({"rerent_min_pct": 0})
