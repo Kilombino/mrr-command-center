@@ -1073,5 +1073,8 @@
  "re-alquilar al vuelo": "rinoleggiare al volo",
  "su último alquiler dio el {pct} %": "l'ultimo noleggio ha reso il {pct} %",
  "· re-alquilado al vuelo: su último alquiler dio el {proven} %": "· rinoleggiato al volo: l'ultimo noleggio ha reso il {proven} %",
- "🤖 Alquiler automático: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/día · ≈ {round2} {unit2} (fee incluida) · alquiler {rid}{again}. Hoy llevas ≈ {round3} de {round4} {unit3}.": "🤖 Noleggio automatico: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/giorno · ≈ {round2} {unit2} (fee inclusa) · noleggio {rid}{again}. Oggi finora ≈ {round3} di {round4} {unit3}."
+ "🤖 Alquiler automático: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/día · ≈ {round2} {unit2} (fee incluida) · alquiler {rid}{again}. Hoy llevas ≈ {round3} de {round4} {unit3}.": "🤖 Noleggio automatico: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/giorno · ≈ {round2} {unit2} (fee inclusa) · noleggio {rid}{again}. Oggi finora ≈ {round3} di {round4} {unit3}.",
+ "Asia-Pacífico": "Asia-Pacifico",
+ "Sudamérica": "Sud America",
+ "África": "Africa"
 }

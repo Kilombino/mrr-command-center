@@ -724,9 +724,12 @@ const units = x => Math.round(x*1e8).toLocaleString();
 const altOf = coin => (state && state.alt_rate && L().alt) ? Math.round(coin*state.alt_rate*1e8).toLocaleString()+' '+L().alt : '';
 const FLAGS = {us:'🇺🇸',ca:'🇨🇦',eu:'🇪🇺',de:'🇩🇪',fi:'🇫🇮',pl:'🇵🇱',fr:'🇫🇷',nl:'🇳🇱',gb:'🇬🇧',uk:'🇬🇧',ru:'🇷🇺',se:'🇸🇪',no:'🇳🇴',es:'🇪🇸',it:'🇮🇹',ch:'🇨🇭',cz:'🇨🇿',ua:'🇺🇦',
   hk:'🇭🇰',jp:'🇯🇵',cn:'🇨🇳',kr:'🇰🇷',sg:'🇸🇬',in:'🇮🇳',au:'🇦🇺',br:'🇧🇷',ar:'🇦🇷',za:'🇿🇦',ap:'🌏',sa:'🌎',af:'🌍'};
+// MRR's continent-wide codes get a globe, which reads as "the whole world": say which part it is
+const REGION_NAMES = {ap:()=>T('Asia-Pacífico'), sa:()=>T('Sudamérica'), af:()=>T('África')};
 function flag(region){ const r=String(region||'').toLowerCase(), [a,b]=r.split('-');
   const f = a==='us' ? FLAGS.us : (b && FLAGS[b]) || FLAGS[a] || '🏳️';
-  return `<span class="flag" title="${esc(region)}">${f}</span>${esc(region)}`; }
+  const name = !b && REGION_NAMES[a] ? REGION_NAMES[a]() : '';
+  return `<span class="flag" title="${esc(name||region)}">${f}</span>${esc(region)}${name?` <small class="muted">(${esc(name)})</small>`:''}`; }
 
 setInterval(()=>{ $('#clock').textContent = new Date().toLocaleTimeString([], {hour12:false}); }, 1000);
 
@@ -1318,8 +1321,11 @@ function arRes(l, u){
 }
 function arLog(log, u){
   const el=$('#ar-log'); if(!log.length){ el.innerHTML=''; return; }
-  el.innerHTML=`<div class="ar-sub">${T('Registro de alquileres automáticos')}</div><div class="scroll"><table><thead><tr><th>${T('Cuándo')}</th><th>${T('Modo')}</th><th>Rig</th><th>Hashrate</th><th>${T('Horas')}</th><th>${esc(u)}/${T('TH/día')}</th><th>${T('Coste')}</th><th>${T('Resultado')}</th></tr></thead><tbody>${
-    log.slice(0,30).map(e=>`<tr><td class="mono">${new Date(e.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${e.mode==='real'?'<span class="ar-real">'+T('real')+'</span>':'<span class="ar-simtag">'+T('simulado')+'</span>'}</td><td class="rig">${esc(e.rig)}<small>${esc(e.name)}</small>${e.proven!=null?`<small>↻ ${T('su último alquiler dio el {pct} %', {pct:Math.round(e.proven)})}</small>`:''}</td><td>${fmtTh(e.th||0)}</td><td>${e.hours} h</td><td class="mono">${arN(e.price)}</td><td class="mono">${arN(e.cost)}</td><td>${e.mode!=='real'?'<span class="muted">'+T('lo habría alquilado')+'</span>':e.ok?'<span class="ok">'+T('alquiler {id}', {id:esc(e.rental||'')})+'</span>':'<span class="bad">'+esc(tsrv(e.error||'error'))+'</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+  // folded by default (19 Dec 2026), and it stays as the user left it across refreshes
+  const open=localStorage.getItem('mrrcc.arlog')==='1';
+  el.innerHTML=`<details id="ar-log-d"${open?' open':''}><summary class="ar-sub" style="cursor:pointer">${T('Registro de alquileres automáticos')} <span class="muted">(${log.length})</span></summary><div class="scroll"><table><thead><tr><th>${T('Cuándo')}</th><th>${T('Modo')}</th><th>Rig</th><th>Hashrate</th><th>${T('Horas')}</th><th>${esc(u)}/${T('TH/día')}</th><th>${T('Coste')}</th><th>${T('Resultado')}</th></tr></thead><tbody>${
+    log.slice(0,30).map(e=>`<tr><td class="mono">${new Date(e.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${e.mode==='real'?'<span class="ar-real">'+T('real')+'</span>':'<span class="ar-simtag">'+T('simulado')+'</span>'}</td><td class="rig">${esc(e.rig)}<small>${esc(e.name)}</small>${e.proven!=null?`<small>↻ ${T('su último alquiler dio el {pct} %', {pct:Math.round(e.proven)})}</small>`:''}</td><td>${fmtTh(e.th||0)}</td><td>${e.hours} h</td><td class="mono">${arN(e.price)}</td><td class="mono">${arN(e.cost)}</td><td>${e.mode!=='real'?'<span class="muted">'+T('lo habría alquilado')+'</span>':e.ok?'<span class="ok">'+T('alquiler {id}', {id:esc(e.rental||'')})+'</span>':'<span class="bad">'+esc(tsrv(e.error||'error'))+'</span>'}</td></tr>`).join('')}</tbody></table></div></details>`;
+  $('#ar-log-d').ontoggle=ev=>localStorage.setItem('mrrcc.arlog', ev.target.open?'1':'0');
 }
 function arBody(){ const b={}; AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e) b[k]=e.value===''?0:e.value; });
   b.allow_new=$('#ar-allow_new').checked; b.rerent_enabled=$('#ar-rerent_enabled').checked; if(!+b.rerent_min_pct) b.rerent_min_pct=100; b.regions=[...document.querySelectorAll('#ar-regions input:checked')].map(x=>x.value); return b; }
