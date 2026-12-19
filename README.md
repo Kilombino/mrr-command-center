@@ -434,6 +434,16 @@ unit at its BTC price), free capacity, whether orders are open and the top of it
 from its public API every 3 minutes (`"tidehash": {"enabled": true, "refresh_s": 180}`).
 Ordering happens on https://tidehash.com.
 
+### Re-rent on the fly (1.7.2)
+
+Under the automatic rentals' filters, "Re-rent on the fly" (`autorent.rerent_enabled`, off;
+`autorent.rerent_min_pct`, 100) looks at the history of finished rentals (7 days): a rig whose
+last finished rental delivered at least that % of what was paid goes first as soon as it is back
+on the market, without the quality filters (regions, hashrate, minimum price, RPI, new rigs,
+perf 30 min and 24 h). The money limits and the blacklist still apply; shared rentals (several on
+one worker) do not count. The notice and the log say it was re-rented and what its last rental
+delivered.
+
 ## Config reference
 
 Keys marked *market* decide which rigs the market card lists (and the upstream bot rents); keys marked *bot* only matter for the upstream bot.
