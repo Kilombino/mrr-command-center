@@ -343,6 +343,7 @@ body.nobot .bot-ui{display:none!important}
   tr.rejected td{opacity:.6} tr.rejected:hover td{opacity:1}
   .tag.rej{background:rgba(255,59,92,.15);color:#ff8095;border:1px solid rgba(255,59,92,.4)}
   tr.sep td{color:#ff8095;font-size:.85em;padding-top:14px;border-top:1px dashed rgba(255,59,92,.4)}
+.flag.rgn{display:inline-block;font:700 9.5px/1 var(--mono);padding:2px 4px;margin-right:4px;border:1px solid currentColor;border-radius:3px;vertical-align:1px;opacity:.85}
 </style>
 </head>
 <body>
@@ -723,13 +724,15 @@ const L = ()=> (state && state.labels) || {coin:'BTC', unit:'sats'};
 const units = x => Math.round(x*1e8).toLocaleString();
 const altOf = coin => (state && state.alt_rate && L().alt) ? Math.round(coin*state.alt_rate*1e8).toLocaleString()+' '+L().alt : '';
 const FLAGS = {us:'🇺🇸',ca:'🇨🇦',eu:'🇪🇺',de:'🇩🇪',fi:'🇫🇮',pl:'🇵🇱',fr:'🇫🇷',nl:'🇳🇱',gb:'🇬🇧',uk:'🇬🇧',ru:'🇷🇺',se:'🇸🇪',no:'🇳🇴',es:'🇪🇸',it:'🇮🇹',ch:'🇨🇭',cz:'🇨🇿',ua:'🇺🇦',
-  hk:'🇭🇰',jp:'🇯🇵',cn:'🇨🇳',kr:'🇰🇷',sg:'🇸🇬',in:'🇮🇳',au:'🇦🇺',br:'🇧🇷',ar:'🇦🇷',za:'🇿🇦',ap:'🌏',sa:'🌎',af:'🌍'};
+  hk:'🇭🇰',jp:'🇯🇵',cn:'🇨🇳',kr:'🇰🇷',sg:'🇸🇬',in:'🇮🇳',au:'🇦🇺',br:'🇧🇷',ar:'🇦🇷',za:'🇿🇦',};
 // MRR's continent-wide codes get a globe, which reads as "the whole world": say which part it is
 const REGION_NAMES = {ap:()=>T('Asia-Pacífico'), sa:()=>T('Sudamérica'), af:()=>T('África')};
 function flag(region){ const r=String(region||'').toLowerCase(), [a,b]=r.split('-');
   const f = a==='us' ? FLAGS.us : (b && FLAGS[b]) || FLAGS[a] || '🏳️';
   const name = !b && REGION_NAMES[a] ? REGION_NAMES[a]() : '';
-  return `<span class="flag" title="${esc(name||region)}">${f}</span>${esc(region)}${name?` <small class="muted">(${esc(name)})</small>`:''}`; }
+  // no flag for a continent: a small "AP"-style badge instead of the globe emoji
+  if(name) return `<span class="flag rgn" title="${esc(name)}">${esc(a.toUpperCase())}</span>${esc(name)}`;
+  return `<span class="flag" title="${esc(region)}">${f}</span>${esc(region)}`; }
 
 setInterval(()=>{ $('#clock').textContent = new Date().toLocaleTimeString([], {hour12:false}); }, 1000);
 
