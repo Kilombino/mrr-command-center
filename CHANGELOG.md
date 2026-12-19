@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.7.2 (19 Dec 2026)
+
+- **All your running rentals.** MRR hands out the running rentals 25 at a time, whatever limit is
+  asked for, and the panel only read the first page: with more than 25 running, the count, the
+  hashrate paid for, the audit, the worker assignment and the automatic rentals' "already rented"
+  list missed the rest. It now reads every page (the panel matches MRR's own count again).
+- **Renting several in a row no longer trips the panel's own API budget.** The price check just
+  before renting was a low-priority call, queued behind the charts, and could fail with "MRR API
+  budget used up (60/min)". It now goes first, like the rental itself.
+- **Automatic rentals react sooner**: a pass also starts as soon as a fresh MRR listing comes in
+  (the market card, the price alerts), at most every 10 s, and its 24 h graph checks no longer
+  wait behind the dashboard's charts.
+- **Re-rent on the fly** (automatic rentals, off by default): a rig whose last finished rental
+  delivered at least a set % of what was paid (100 % by default) is rented first as soon as it is
+  back on the market. It skips the quality filters (regions, hashrate, minimum price, RPI, new
+  rigs, perf 30 min and 24 h); the price and hour maximums, hours, daily budget, maximum per
+  rental, number at once and the blacklist still apply. Shared rentals do not count.
+- Continent-wide regions (ap, sa, af) show their name next to a small code badge instead of a
+  globe, which read as "the whole world"; the automatic rentals log comes folded.
+
 ## 1.7.1 (14 Dec 2026)
 
 - **Far fewer MRR API calls.** The panel asked MRR for each running rental again on every

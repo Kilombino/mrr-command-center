@@ -986,7 +986,6 @@
  "error al alquilar el rig {id} ({str}); puede que el alquiler exista: míralo en MRR": "Fehler beim Mieten von Rig {id} ({str}); die Miete könnte existieren: auf MRR nachsehen",
  "gráfica de MRR: {str}": "MRR-Grafik: {str}",
  "⚠️ Alquiler automático APAGADO: {why}.": "⚠️ Automatisches Mieten AUS: {why}.",
- "🤖 Alquiler automático: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/día · ≈ {round2} {unit2} (fee incluida) · alquiler {rid}. Hoy llevas ≈ {round3} de {round4} {unit3}.": "🤖 Automatische Miete: Rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/Tag · ≈ {round2} {unit2} (inkl. Gebühr) · Miete {rid}. Heute bisher ≈ {round3} von {round4} {unit3}.",
  "por debajo del precio mínimo": "unter dem Mindestpreis",
  "alquileres a la vez": "Mieten gleichzeitig",
  "caro por hora": "teuer pro Stunde",
@@ -1144,5 +1143,16 @@
  "sin pujas": "keine Gebote",
  "Puja mínima: {usd}": "Mindestgebot: {usd}",
  "vs MRR más barato: {mrr} (+{fee} % comisión = {total}) {unit} → TideHash {pct}": "vs günstigstes MRR: {mrr} (+{fee} % Gebühr = {total}) {unit} → TideHash {pct}",
- "Puja mínima de TideHash (USD) pasada con su precio de BTC en USD, frente al rig más barato de MRR ahora («mín» del mercado) con la comisión de MRR. Los dos cobran por TH·día entregado. Verde: TideHash más barato; rojo: más caro.": "Mindestgebot von TideHash (USD), umgerechnet mit seinem BTC-Preis in USD, gegen den günstigsten MRR-Rig jetzt („min“ des Markts) mit MRR-Gebühr. Beide berechnen pro gelieferten TH-Tag. Grün: TideHash günstiger; rot: teurer."
+ "Puja mínima de TideHash (USD) pasada con su precio de BTC en USD, frente al rig más barato de MRR ahora («mín» del mercado) con la comisión de MRR. Los dos cobran por TH·día entregado. Verde: TideHash más barato; rojo: más caro.": "Mindestgebot von TideHash (USD), umgerechnet mit seinem BTC-Preis in USD, gegen den günstigsten MRR-Rig jetzt („min“ des Markts) mit MRR-Gebühr. Beide berechnen pro gelieferten TH-Tag. Grün: TideHash günstiger; rot: teurer.",
+ "Re-alquilar al vuelo": "Sofort neu mieten",
+ "re-alquilar en cuanto vuelvan al mercado los rigs cuyo último alquiler terminado dio al menos este % de lo pagado": "Rigs sofort neu mieten, wenn sie wieder am Markt sind, deren letzte beendete Miete mindestens diesen % des Bezahlten geliefert hat",
+ "Desde (% de lo pagado)": "Ab (% des Bezahlten)",
+ "Esos rigs se saltan los filtros de calidad de arriba (regiones, hashrate, precio mínimo, RPI, rigs nuevos, perf 30 min y 24 h) y van primero; siguen valiendo el precio máximo, el máximo por hora, las horas, los límites de abajo y la lista negra. Mira el historial de terminados del panel (7 días); los alquileres compartidos no cuentan.": "Diese Rigs überspringen die Qualitätsfilter oben (Regionen, Hashrate, Mindestpreis, RPI, neue Rigs, Perf 30 min und 24 h) und kommen zuerst; Höchstpreis, Höchstbetrag pro Stunde, Stunden, die Limits unten und die schwarze Liste gelten weiter. Liest die beendeten Mieten des Panels (7 Tage); geteilte Mieten zählen nicht.",
+ "re-alquilar al vuelo": "sofort neu mieten",
+ "su último alquiler dio el {pct} %": "letzte Miete lieferte {pct} %",
+ "· re-alquilado al vuelo: su último alquiler dio el {proven} %": "· sofort neu gemietet: letzte Miete lieferte {proven} %",
+ "🤖 Alquiler automático: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/día · ≈ {round2} {unit2} (fee incluida) · alquiler {rid}{again}. Hoy llevas ≈ {round3} de {round4} {unit3}.": "🤖 Automatische Miete: Rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/Tag · ≈ {round2} {unit2} (inkl. Gebühr) · Miete {rid}{again}. Heute bisher ≈ {round3} von {round4} {unit3}.",
+ "Asia-Pacífico": "Asien-Pazifik",
+ "Sudamérica": "Südamerika",
+ "África": "Afrika"
 }

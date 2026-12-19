@@ -98,6 +98,7 @@ P2H = [None]              # p2hash.P2Hash instance when enabled
 P2H_PREFIX = ["p2h"]
 ALERT = [None]            # alerts.PriceAlert (price alerts by Nostr DM)
 AUTORENT = [None]         # autorent.AutoRent (automatic rentals, 1.6.5)
+MARKET_FRESH = threading.Event()   # set on every fresh MRR listing; the automatic rentals wake on it
 LOGIN_HTML = """<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MRR Command Center</title><link rel="icon" href="/favicon.png"><script src="/i18n.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@500;600&family=JetBrains+Mono&display=swap">
@@ -883,15 +884,16 @@ def alt_rate():
     return _alt["rate"], _alt["error"]
 
 
-def rig_graph(rig_id, hours=24, points=48):
+def rig_graph(rig_id, hours=24, points=48, priority=None):
     """A rig's recent hashrate from MRR (TH/s), averaged into `points` buckets, cached 30 min
-    (a low-priority call: it waits behind everything else and is skipped when the budget is short)."""
+    (a low-priority call: it waits behind everything else and is skipped when the budget is short;
+    the automatic rentals ask with "normal", a rig they may rent now should not wait for charts)."""
     key = (int(rig_id), int(hours))
     hit = _graphs.get(key)
     if hit and time.time() - hit[0] < GRAPH_TTL:
         return hit[1]
     api = mrr_api(cfg())
-    g = api.call("GET", f"/rig/{key[0]}/graph", {"hours": key[1], "deflation": "true"})
+    g = api.call("GET", f"/rig/{key[0]}/graph", {"hours": key[1], "deflation": "true"}, priority=priority)
     mrr_bot.save_state(api.state)
     cd = g.get("chartdata") or {}
     bars = json.loads("[" + (cd.get("bars") or "") + "]")
@@ -960,6 +962,7 @@ def market_rigs(max_age, api=None, stale_ok=False):
                 market = None
             rigs = api.rigs(c["algo"], stop_price=market_stop_price(c, market), currency=c.get("currency") or "BTC")
             _market_rigs.update(at=time.time(), rigs=rigs, error=None)
+            MARKET_FRESH.set()      # wakes the automatic rentals (autorent.AutoRent.loop)
             return rigs, None
         except Exception as e:
             _market_rigs.update(error=str(e)[:200], error_at=time.time())
@@ -1335,7 +1338,9 @@ def manual_rent(rig_id, hours, max_cost=None, source="manual"):
         raise PrecheckError("read-only dashboard")
     api = mrr_api(c)
     try:
-        rig = api.call("GET", f"/rig/{int(rig_id)}")
+        # high priority: someone (or the automatic rentals) is renting now; as a low-priority
+        # "/rig/<id>" read it waited behind the charts and was skipped when renting two in a row
+        rig = api.call("GET", f"/rig/{int(rig_id)}", priority="high")
     except Exception as e:
         raise PrecheckError(f"could not read the rig: {e}")
     rig = rig[0] if isinstance(rig, list) else rig
@@ -1901,7 +1906,7 @@ def telegram_view(c=None):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "mrr-dashboard/1.7.1"
+    server_version = "mrr-dashboard/1.7.2"
 
     def log_message(self, fmt, *args):
         # 1.6.6: args[0] is an HTTPStatus (not a str) when the server logs an error, e.g. a HEAD
@@ -2463,11 +2468,13 @@ def main():
         threading.Thread(target=ALERT[0].loop, daemon=True, name="price alerts").start()
         AUTORENT[0] = autorent_mod.AutoRent(
             os.path.join(os.path.dirname(mrr_bot.CONFIG_PATH), "autorent.json"), autorent_settings, autorent_market,
-            autorent_busy, lambda: alert_lists()[1], alert_ctx, lambda rid: rig_graph(rid, 24, 48),
+            autorent_busy, lambda: alert_lists()[1], alert_ctx, lambda rid: rig_graph(rid, 24, 48, priority="normal"),
             lambda rid, hours, max_cost: manual_rent(rid, hours, max_cost=max_cost, source="auto"), autorent_notify,
             read_only=c_ro, switch_off=lambda why: write_config_key("autorent.enabled", False),
-            precheck_error=PrecheckError)
-        threading.Thread(target=AUTORENT[0].loop, daemon=True, name="automatic rentals").start()
+            precheck_error=PrecheckError,
+            get_history=lambda: AUDIT[0].history()["history"] if AUDIT[0] else [])
+        threading.Thread(target=AUTORENT[0].loop, kwargs={"wake": MARKET_FRESH}, daemon=True,
+                         name="automatic rentals").start()
     if AUDIT[0]:
         threading.Thread(target=ticket_loop, daemon=True).start()
     port = int(c.get("dashboard_port") or raw.get("dashboard_port") or 7160)

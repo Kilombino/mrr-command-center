@@ -43,11 +43,18 @@ DEFAULTS = {
     "max_per_rental": 0.0,    # unit, fee included
     "max_concurrent": 1,
     "interval_min": 1,
+    # re-rent on the fly (19 Dec 2026): a rig whose last finished rental delivered at least
+    # rerent_min_pct of what was paid skips the quality filters (regions, TH/s, minimum price,
+    # RPI, new rigs, perf 30 min / 24 h) and goes first; the money limits (price and hour maximum,
+    # hours, daily budget, per rental, at once) and the blacklist still apply
+    "rerent_enabled": False,
+    "rerent_min_pct": 100.0,
 }
 NUMS = ("th_min", "th_max", "last24_min_pct", "rpi_min", "perf24_min_pct", "perf30_min_pct", "price_min",
         "price_max", "hour_max", "hours_min", "hours_max", "daily_budget", "max_per_rental")
 GRAPH_LOOKUPS = 8            # MRR graph calls per pass at most (only when a 24 h filter is set)
 RECENT_S = 600               # a rental just made holds its slot this long even before MRR lists it
+WAKE_MIN_GAP_S = 10         # a fresh listing wakes the automatic rentals, at most once every this long
 SIM_REPEAT_S = 6 * 3600      # a simulated pick of the same rig is logged again only after this
 LOG_MAX = 300
 
@@ -78,7 +85,7 @@ def clean(updates):
     for k, v in (updates or {}).items():
         if k not in DEFAULTS:
             continue
-        if k in ("enabled", "simulate", "allow_new"):
+        if k in ("enabled", "simulate", "allow_new", "rerent_enabled"):
             out[k] = _bool(v)
         elif k == "regions":
             items = v if isinstance(v, list) else str(v or "").replace(",", " ").split()
@@ -89,6 +96,8 @@ def clean(updates):
             out[k] = regs[:40]
         elif k in ("last24_min_pct", "perf24_min_pct", "perf30_min_pct"):
             out[k] = _num(v, k, 0, 200)
+        elif k == "rerent_min_pct":
+            out[k] = _num(v, "re-alquilar desde %", 1, 500)
         elif k == "max_concurrent":
             out[k] = int(_num(v, "alquileres a la vez", 1, 50))
         elif k == "interval_min":
@@ -175,14 +184,29 @@ def graph_stats(graph, adv):
     return min(vals) / adv * 100, sum(vals) / len(vals) / adv * 100
 
 
-def evaluate(s, rigs, ctx, graph=None, busy=(), black=(), spent=0.0, running=0):
+def proven_rigs(history, min_pct):
+    """{rig id: pct} of the rigs whose LAST finished rental (the dashboard's history) delivered at
+    least min_pct of what was paid. Shared rentals (several on one worker) are not measured apart."""
+    last = {}
+    for h in history or []:
+        rid = str(h.get("rig_id") or "")
+        if not rid or h.get("pct") is None or h.get("verdict") == "shared":
+            continue
+        if rid not in last or (h.get("finished") or 0) > (last[rid].get("finished") or 0):
+            last[rid] = h
+    return {rid: float(h["pct"]) for rid, h in last.items() if float(h["pct"]) >= float(min_pct)}
+
+
+def evaluate(s, rigs, ctx, graph=None, busy=(), black=(), spent=0.0, running=0, proven=None):
     """What the automatic rentals would rent now.
 
     rigs: MRR's raw listing; ctx: {"currency", "fee_rate", "units"}; graph(rig_id) -> rig_graph();
     busy: rig ids rented already (any way); black: blacklisted rig ids; spent: unit spent by
-    automatic rentals in the last 24 h; running: automatic rentals still running.
+    automatic rentals in the last 24 h; running: automatic rentals still running; proven: {rig id:
+    pct} from proven_rigs() (only with rerent_enabled): those skip the quality filters and go first.
     Returns {"plan": [rigs to rent with "hours" and "cost"], "skipped": [{id, name, why}], "slots", "left"}."""
     busy, black = {str(x) for x in busy}, {str(x) for x in black}
+    proven = {str(k): v for k, v in (proven or {}).items()} if s.get("rerent_enabled") else {}
     regions = set(s.get("regions") or [])
     cands, skipped = [], []
 
@@ -193,23 +217,26 @@ def evaluate(s, rigs, ctx, graph=None, busy=(), black=(), spent=0.0, running=0):
         i = rig_info(r, ctx["currency"], ctx["fee_rate"], ctx["units"])
         if not i or i["th"] <= 0 or i["hour_fee"] <= 0:
             continue
-        if regions and i["region"] not in regions:
+        good = i["id"] in proven
+        if good:
+            i["proven"] = round(proven[i["id"]], 1)
+        if regions and i["region"] not in regions and not good:
             continue                  # outside the regions: not even listed as skipped
-        if s["th_min"] and i["th"] < s["th_min"]:
+        if s["th_min"] and i["th"] < s["th_min"] and not good:
             skip(i, "pocos TH/s")
-        elif s["th_max"] and i["th"] > s["th_max"]:
+        elif s["th_max"] and i["th"] > s["th_max"] and not good:
             skip(i, "demasiados TH/s")
         elif s["price_max"] and i["price"] > s["price_max"]:
             skip(i, "caro")
-        elif s["price_min"] and i["price"] < s["price_min"]:
+        elif s["price_min"] and i["price"] < s["price_min"] and not good:
             skip(i, "por debajo del precio mínimo")
         elif s["hour_max"] and i["hour_fee"] > s["hour_max"]:
             skip(i, "caro por hora")
-        elif i["rpi"] is None and not s["allow_new"]:
+        elif i["rpi"] is None and not s["allow_new"] and not good:
             skip(i, "rig nuevo (sin RPI)")
-        elif i["rpi"] is not None and s["rpi_min"] and i["rpi"] < s["rpi_min"]:
+        elif i["rpi"] is not None and s["rpi_min"] and i["rpi"] < s["rpi_min"] and not good:
             skip(i, f"RPI {i['rpi']:.0f}")
-        elif s["perf30_min_pct"] and (i["perf30"] is None or i["perf30"] < s["perf30_min_pct"]):
+        elif s["perf30_min_pct"] and not good and (i["perf30"] is None or i["perf30"] < s["perf30_min_pct"]):
             skip(i, "perf 30 min baja")
         elif i["id"] in black:
             skip(i, "lista negra")
@@ -228,8 +255,9 @@ def evaluate(s, rigs, ctx, graph=None, busy=(), black=(), spent=0.0, running=0):
             i["hours"] = hours
             i["cost"] = hours * i["hour_fee"]
             cands.append(i)
-    # the most important: price, then RPI
-    cands.sort(key=lambda i: (i["price"], -(i["rpi"] if i["rpi"] is not None else -1)))
+    # rigs that already delivered go first (re-rent on the fly); then price, then RPI
+    cands.sort(key=lambda i: (0 if i.get("proven") is not None else 1, i["price"],
+                              -(i["rpi"] if i["rpi"] is not None else -1)))
     need_graph = bool(s["last24_min_pct"] or s["perf24_min_pct"])
     plan, lookups = [], 0
     slots = max(0, int(s["max_concurrent"] or 0) - int(running))
@@ -237,7 +265,7 @@ def evaluate(s, rigs, ctx, graph=None, busy=(), black=(), spent=0.0, running=0):
     for i in cands:
         if len(plan) >= slots:
             break
-        if need_graph:
+        if need_graph and i.get("proven") is None:
             if not graph or lookups >= GRAPH_LOOKUPS:
                 skip(i, "sin datos de 24 h (más tarde)")
                 continue
@@ -274,12 +302,14 @@ class AutoRent:
     switch_off(reason) turns the master switch off in config.json."""
 
     def __init__(self, path, get_settings, get_market, get_busy, get_black, ctx, graph, rent, notify,
-                 read_only=lambda: False, switch_off=None, precheck_error=(), log=None, clock=time.time):
+                 read_only=lambda: False, switch_off=None, precheck_error=(), log=None, clock=time.time,
+                 get_history=lambda: []):
         self.path = path
         self.get_settings, self.get_market, self.get_busy, self.get_black = get_settings, get_market, get_busy, get_black
         self.ctx, self.graph, self.rent, self.notify = ctx, graph, rent, notify
         self.read_only, self.switch_off = read_only, switch_off or (lambda why: None)
         self.precheck_error = precheck_error
+        self.get_history = get_history      # the dashboard's finished rentals, for re-rent on the fly
         self.log = log or (lambda m: print(f"[autorent] {m}", flush=True))
         self.now = clock
         self.lock = threading.Lock()
@@ -355,18 +385,25 @@ class AutoRent:
             running = [e for e in self.running(now) if str(e["rig"]) in mrr_busy or now - e["at"] < RECENT_S]
             busy = mrr_busy | {e["rig"] for e in running}
             spent = self.spent_24h(now)
-        ev = evaluate(s, rigs, c, self.graph, busy, self.get_black(), spent, len(running))
+        proven = {}
+        if s.get("rerent_enabled"):
+            try:
+                proven = proven_rigs(self.get_history(), s.get("rerent_min_pct") or 100)
+            except Exception as e:      # noqa: BLE001 - without the history the normal filters still work
+                self.log(f"history for re-rent: {e}")
+        ev = evaluate(s, rigs, c, self.graph, busy, self.get_black(), spent, len(running), proven)
         mode = "real" if real else "sim"
         summary = {"at": int(now), "mode": mode, "candidates": ev["candidates"], "slots": ev["slots"],
                    "left": None if ev["left"] is None else round(ev["left"]),
                    "plan": [{k: (round(v, 2) if isinstance(v, float) else v) for k, v in i.items()
                              if k in ("id", "name", "region", "th", "rpi", "price", "hour_fee", "hours", "cost",
-                                      "perf30", "perf24", "last24")} for i in ev["plan"]],
+                                      "perf30", "perf24", "last24", "proven")} for i in ev["plan"]],
                    "discarded": ev["skipped"][:25], "rented": []}
         unit = c.get("unit") or "sats"
         for i in ev["plan"]:
             base = {"at": int(now), "mode": mode, "rig": i["id"], "name": i["name"][:80], "th": round(i["th"], 3),
-                    "hours": i["hours"], "price": round(i["price"]), "rpi": i["rpi"], "cost": round(i["cost"])}
+                    "hours": i["hours"], "price": round(i["price"]), "rpi": i["rpi"], "cost": round(i["cost"]),
+                    "proven": i.get("proven")}
             if not real:
                 with self.lock:
                     recent = any(e.get("mode") == "sim" and e["rig"] == i["id"] and now - e["at"] < SIM_REPEAT_S
@@ -392,23 +429,38 @@ class AutoRent:
             rid = (res.get("rental") or {}).get("id")
             self._entry(dict(base, ok=True, counted=True, rental=rid, worker=res.get("worker")))
             summary["rented"].append(i["id"])
+            again = (f" · re-alquilado al vuelo: su último alquiler dio el {i['proven']:.0f} %"
+                     if i.get("proven") is not None else "")
             self.notify(f"🤖 Alquiler automático: rig {i['id']} \"{i['name'][:60]}\" · {i['th']:.2f} TH/s × {i['hours']:g} h"
                         f" · {round(i['price']):,} {unit}/TH/día · ≈ {round(i['cost']):,} {unit} (fee incluida)"
-                        f" · alquiler {rid}. Hoy llevas ≈ {round(self.spent_24h()):,} de {round(s['daily_budget']):,} {unit}."
+                        f" · alquiler {rid}{again}. Hoy llevas ≈ {round(self.spent_24h()):,} de {round(s['daily_budget']):,} {unit}."
                         .replace(",", "."))
         with self.lock:
             self.state["last"] = summary
             self._save()
         return summary
 
-    def loop(self, stop=None):
+    def loop(self, stop=None, wake=None, min_gap=WAKE_MIN_GAP_S, first_wait=30):
+        """A pass every interval_min, and also as soon as `wake` is set: the dashboard sets it when
+        a fresh MRR listing comes in (the market card, the price alerts), so a cheap rig the alerts
+        just announced is looked at with that same listing instead of up to a minute later."""
         stop = stop or threading.Event()
-        stop.wait(30)
+        stop.wait(first_wait)
         while not stop.is_set():
+            started = self.now()
             try:
                 r = self.check()
                 if r.get("rented"):
                     self.log(f"rented {len(r['rented'])} rig(s): {', '.join(r['rented'])}")
             except Exception as e:      # noqa: BLE001 - never kill the loop
                 self.log(f"check failed: {e}")
-            stop.wait(max(60, int(self.get_settings()["interval_min"]) * 60))
+            if wake is not None:
+                wake.clear()            # our own listing fetch set it: that one was just looked at
+            until = started + max(60, int(self.get_settings()["interval_min"]) * 60)
+            while not stop.is_set():
+                left = until - self.now()
+                if left <= 0:
+                    break
+                if wake is not None and wake.is_set() and self.now() - started >= min_gap:
+                    break
+                stop.wait(min(left, 1.0) if wake is not None else left)

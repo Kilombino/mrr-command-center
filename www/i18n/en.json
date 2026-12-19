@@ -986,7 +986,6 @@
  "error al alquilar el rig {id} ({str}); puede que el alquiler exista: míralo en MRR": "error renting rig {id} ({str}); the rental may exist: check it on MRR",
  "gráfica de MRR: {str}": "MRR graph: {str}",
  "⚠️ Alquiler automático APAGADO: {why}.": "⚠️ Automatic rentals OFF: {why}.",
- "🤖 Alquiler automático: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/día · ≈ {round2} {unit2} (fee incluida) · alquiler {rid}. Hoy llevas ≈ {round3} de {round4} {unit3}.": "🤖 Automatic rental: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/day · ≈ {round2} {unit2} (fee included) · rental {rid}. Today so far ≈ {round3} of {round4} {unit3}.",
  "por debajo del precio mínimo": "below the minimum price",
  "alquileres a la vez": "rentals at a time",
  "caro por hora": "expensive per hour",
@@ -1144,5 +1143,16 @@
  "sin pujas": "no bids",
  "Puja mínima: {usd}": "Minimum bid: {usd}",
  "vs MRR más barato: {mrr} (+{fee} % comisión = {total}) {unit} → TideHash {pct}": "vs cheapest MRR: {mrr} (+{fee} % fee = {total}) {unit} → TideHash {pct}",
- "Puja mínima de TideHash (USD) pasada con su precio de BTC en USD, frente al rig más barato de MRR ahora («mín» del mercado) con la comisión de MRR. Los dos cobran por TH·día entregado. Verde: TideHash más barato; rojo: más caro.": "TideHash's minimum bid (USD) converted at its BTC price in USD, against the cheapest MRR rig right now (the market's “min”) with MRR's fee. Both charge per TH-day delivered. Green: TideHash cheaper; red: dearer."
+ "Puja mínima de TideHash (USD) pasada con su precio de BTC en USD, frente al rig más barato de MRR ahora («mín» del mercado) con la comisión de MRR. Los dos cobran por TH·día entregado. Verde: TideHash más barato; rojo: más caro.": "TideHash's minimum bid (USD) converted at its BTC price in USD, against the cheapest MRR rig right now (the market's “min”) with MRR's fee. Both charge per TH-day delivered. Green: TideHash cheaper; red: dearer.",
+ "Re-alquilar al vuelo": "Re-rent on the fly",
+ "re-alquilar en cuanto vuelvan al mercado los rigs cuyo último alquiler terminado dio al menos este % de lo pagado": "re-rent, as soon as they are back on the market, the rigs whose last finished rental delivered at least this % of what was paid",
+ "Desde (% de lo pagado)": "From (% of what was paid)",
+ "Esos rigs se saltan los filtros de calidad de arriba (regiones, hashrate, precio mínimo, RPI, rigs nuevos, perf 30 min y 24 h) y van primero; siguen valiendo el precio máximo, el máximo por hora, las horas, los límites de abajo y la lista negra. Mira el historial de terminados del panel (7 días); los alquileres compartidos no cuentan.": "Those rigs skip the quality filters above (regions, hashrate, minimum price, RPI, new rigs, perf 30 min and 24 h) and go first; the maximum price, the maximum per hour, the hours, the limits below and the blacklist still apply. It reads the dashboard's finished rentals (7 days); shared rentals do not count.",
+ "re-alquilar al vuelo": "re-rent on the fly",
+ "su último alquiler dio el {pct} %": "its last rental delivered {pct} %",
+ "· re-alquilado al vuelo: su último alquiler dio el {proven} %": "· re-rented on the fly: its last rental delivered {proven} %",
+ "🤖 Alquiler automático: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/día · ≈ {round2} {unit2} (fee incluida) · alquiler {rid}{again}. Hoy llevas ≈ {round3} de {round4} {unit3}.": "🤖 Automatic rental: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/day · ≈ {round2} {unit2} (fee included) · rental {rid}{again}. Today so far ≈ {round3} of {round4} {unit3}.",
+ "Asia-Pacífico": "Asia-Pacific",
+ "Sudamérica": "South America",
+ "África": "Africa"
 }
