@@ -1790,7 +1790,7 @@ def edit_alerts(updates):
         raw = json.load(f)
     pa = dict(raw.get("price_alert") or {})
     pa.update(clean)
-    merged = alerts_mod.settings({"price_alert": pa})
+    merged = alerts_mod.settings({"price_alert": pa, "telegram": raw.get("telegram")})
     if merged["enabled"]:
         why = alerts_mod.check_ready(merged)
         if why:
@@ -1906,7 +1906,7 @@ def telegram_view(c=None):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "mrr-dashboard/1.7.2"
+    server_version = "mrr-dashboard/1.7.3"
 
     def log_message(self, fmt, *args):
         # 1.6.6: args[0] is an HTTPStatus (not a str) when the server logs an error, e.g. a HEAD

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.3 (21 Dec 2026)
+
+- **Price alerts by Telegram only.** Turning the alerts on with Telegram ticked, the bot set up
+  and no npub was refused ("your npub is missing, or set up the Telegram bot"): the check did not
+  see the bot's settings. It does now, so the npub can stay empty when the alerts only go to
+  Telegram.
+
 ## 1.7.2 (19 Dec 2026)
 
 - **All your running rentals.** MRR hands out the running rentals 25 at a time, whatever limit is
