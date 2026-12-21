@@ -20,8 +20,8 @@ NOW = 1_800_000_000
 
 def rental(**kw):
     r = {"id": 5900001, "rig_id": 42, "rig_name": "Big rig", "advertised_th": 10.0, "average_th": 9.8,
-         "average_pct": "98", "start_unix": NOW - 10 * 3600, "end_unix": NOW + 14 * 3600, "length_h": 24,
-         "left_h": 14, "paid": "0.00100000", "currency": "BTC", "ended": False, "rig_online": True}
+         "average_pct": "98", "start_unix": NOW - 14 * 3600, "end_unix": NOW + 10 * 3600, "length_h": 24,
+         "left_h": 10, "paid": "0.00100000", "currency": "BTC", "ended": False, "rig_online": True}
     r.update(kw)
     return r
 
@@ -124,6 +124,62 @@ class EarlyTests(unittest.TestCase):
         self.assertFalse(self.ok(a=analysis(delivered_th=9.6)))
         self.assertFalse(self.ok(rental(start_unix=NOW - 3600, end_unix=NOW + 23 * 3600)))
         self.assertFalse(self.ok(a=analysis(expected_shares=50)))
+
+    def test_waits_for_half_the_rental_by_default(self):
+        self.assertEqual(S["min_fraction"], 0.5)
+        # 10 h of 24 (42 %): too early now; it was enough with the old quarter
+        r = rental(start_unix=NOW - 10 * 3600, end_unix=NOW + 14 * 3600, left_h=14)
+        self.assertEqual(tickets.early_eligible(r, analysis(), S, NOW), (False, "too early in the rental"))
+        self.assertTrue(tickets.early_eligible(r, analysis(), dict(S, min_fraction=0.25), NOW)[0])
+
+    def test_per_rental_override(self):
+        r = rental(start_unix=NOW - 10 * 3600, end_unix=NOW + 14 * 3600, left_h=14)
+        self.assertTrue(tickets.early_eligible(r, analysis(), S, NOW, {"off": False, "pct": 30})[0])
+        self.assertFalse(tickets.early_eligible(rental(), analysis(), S, NOW, {"off": False, "pct": 80})[0])
+        self.assertEqual(tickets.early_eligible(rental(), analysis(), S, NOW, {"off": True, "pct": None}),
+                         (False, "switched off for this rental"))
+        self.assertTrue(tickets.early_eligible(rental(), analysis(), S, NOW, {})[0])
+
+
+class EarlySettingsTests(unittest.TestCase):
+    def setUp(self):
+        self.au = FakeAudit(analysis())
+
+    def test_global_settings_from_the_panel(self):
+        self.assertEqual(tickets.settings({}, self.au)["min_fraction"], 0.5)
+        tickets.set_early(self.au, progress_pct=60, max_pct=90)
+        s = tickets.settings({}, self.au)
+        self.assertEqual((s["min_fraction"], s["early_max_pct"]), (0.6, 90.0))
+        tickets.set_switches(self.au, warn_early=True)              # the switches keep them
+        self.assertEqual(tickets.settings({}, self.au)["min_fraction"], 0.6)
+        self.assertTrue(tickets.switches(self.au)["warn_early"])
+        for bad in ({"progress_pct": 0}, {"progress_pct": 100}, {"max_pct": 101}, {"progress_pct": "x"}):
+            with self.assertRaises(ValueError):
+                tickets.set_early(self.au, **bad)
+
+    def test_rental_overrides_saved_and_pruned(self):
+        self.assertEqual(tickets.set_rental_override(self.au, 5900002, off=True), {"off": True, "pct": None})
+        self.assertEqual(tickets.set_rental_override(self.au, "5900003", pct="70"), {"off": False, "pct": 70.0})
+        self.assertEqual(tickets.set_rental_override(self.au, 5900002, off=False), {"off": False, "pct": None})
+        self.assertEqual(set(tickets.rental_overrides(self.au)), {"5900003"})   # back to defaults = forgotten
+        with self.assertRaises(ValueError):
+            tickets.set_rental_override(self.au, "abc", off=True)
+        with self.assertRaises(ValueError):
+            tickets.set_rental_override(self.au, 5900003, pct=0)
+        tickets.set_rental_override(self.au, 5900004, off=True)
+        self.au.add_history(hist(rental_id="5900003"))                            # it ended
+        tickets.check(self.au, [], lambda: None, lambda c, t: None, {}, log=lambda m: None, now=NOW)
+        self.assertEqual(set(tickets.rental_overrides(self.au)), {"5900004"})
+
+    def test_check_honours_the_override(self):
+        tickets.set_switches(self.au, warn_early=True)
+        tickets.set_rental_override(self.au, 5900001, off=True)
+        api = FakeAPI()
+        self.assertEqual(tickets.check(self.au, [rental()], lambda: api, lambda c, t: None, {},
+                                       log=lambda m: None, now=NOW), [])
+        tickets.set_rental_override(self.au, 5900001, off=False)
+        self.assertEqual(tickets.check(self.au, [rental()], lambda: api, lambda c, t: None, {},
+                                       log=lambda m: None, now=NOW), ["5900001:early"])
 
 
 class CheckTests(unittest.TestCase):

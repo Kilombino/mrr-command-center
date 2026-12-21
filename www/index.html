@@ -528,6 +528,7 @@ body.nobot .bot-ui{display:none!important}
       <label class="switch" id="sw-at"><i></i><span id="at-label">ticket automático al terminar: apagado</span></label>
       <label class="sub" title="Al terminar, publicar también las pruebas en el hilo de mensajes del alquiler (lo leen el dueño del rig y el soporte de MRR)"><input type="checkbox" id="at-msg"> publicar las pruebas al dueño</label>
       <label class="sub" title="MRR pide avisar antes al dueño: un mensaje amable en el hilo del alquiler cuando a medio alquiler va claramente corto (una vez por alquiler)"><input type="checkbox" id="at-early"> avisar antes al dueño a medio alquiler</label>
+      <span class="sub" id="at-early-cfg"></span>
       <span class="muted" id="at-rules" style="cursor:help;border-bottom:1px dotted var(--line2)"></span>
       <div class="atlog" id="at-log"></div>
     </div>
@@ -1606,8 +1607,22 @@ function ticketInfo(x){
   const done=t?`<div class="muted" style="font-size:11px;margin-top:4px" title="${esc(tsrv(t.error||''))}">📨 ${t.message_sent?T('dueño avisado'):'<span class="bad">'+T('aviso al dueño falló')+'</span>'} ${new Date(t.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`:'';
   const mk=((typeof hist!=='undefined'&&hist&&hist.ticket_marks)||{})[String(x.id)];
   const mkd=mk?`<div class="tkauto" style="margin-top:4px" title="${mk.how==='panel'?T('Abierto con el botón del panel'):T('Marcado a mano')}">🎫 ${T('ticket abierto')} ${new Date(mk.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`:'';
-  return (isSad(x)?`<div style="margin-top:6px"><button class="small tkbtn" data-ticket="${esc(x.id)}" title="${T('Prepara el texto con las pruebas y abre el alquiler en MRR')}">${T('Abrir ticket')}</button></div>`:'')+mkd+done;
+  // 1.7.3: this rental's own mid-rental warning (off, or its own point of the rental)
+  const at=(state&&state.autoticket)||{}, ov=(at.rentals||{})[String(x.id)]||{};
+  const gp=Math.round(((at.settings||{}).min_fraction||0.5)*100);
+  const own=(at.warn_early&&!t)?`<div style="margin-top:4px"><button class="small" data-earlycfg="${esc(x.id)}" title="${T('Aviso al dueño a medio alquiler para este alquiler: apagarlo o darle su propio punto')}">📨 ${ov.off?T('aviso apagado'):T('aviso al {p} %', {p:ov.pct!=null?Math.round(ov.pct):gp})+(ov.pct!=null?' *':'')}</button></div>`:'';
+  return (isSad(x)?`<div style="margin-top:6px"><button class="small tkbtn" data-ticket="${esc(x.id)}" title="${T('Prepara el texto con las pruebas y abre el alquiler en MRR')}">${T('Abrir ticket')}</button></div>`:'')+mkd+done+own;
 }
+async function earlyCfg(id){
+  const at=(state&&state.autoticket)||{}, ov=(at.rentals||{})[String(id)]||{};
+  const gp=Math.round(((at.settings||{}).min_fraction||0.5)*100);
+  const ok=await confirmDlg(`<b>${T('Aviso a medio alquiler · #{id}', {id:esc(id)})}</b>
+    <p><label class="sub"><input type="checkbox" id="ec-off" ${ov.off?'checked':''}> ${T('no avisar al dueño en este alquiler')}</label></p>
+    <p>${T('pasado el')} <input id="ec-pct" type="number" min="1" max="99" step="1" value="${ov.pct!=null?Math.round(ov.pct):''}" placeholder="${gp}" style="width:70px"> ${T('% del alquiler (vacío = el general, {p} %)', {p:gp})}</p>`, {yes:T('Guardar')});
+  if(!ok) return;
+  try{ await api('/api/tickets/rental',{rental_id:String(id), off:$('#ec-off').checked, pct:$('#ec-pct').value.trim()}); toast(T('Guardado para este alquiler')); await refresh(); if(audit) renderAudit(); }catch(e){ toast(e.message,true); }
+}
+document.addEventListener('click',ev=>{ const b=ev.target.closest('button[data-earlycfg]'); if(b) earlyCfg(b.dataset.earlycfg); });
 let tkCur=null;
 async function openTicket(id){
   try{
@@ -1631,6 +1646,11 @@ function renderAutoTicket(t){
   $('#sw-at').className='switch'+(t.enabled?' on':''); $('#at-label').textContent=t.enabled?T('ticket automático al terminar: encendido'):T('ticket automático al terminar: apagado');
   $('#at-msg').checked=!!t.message_owner; $('#at-msg').disabled=!t.enabled; $('#at-early').checked=!!t.warn_early;
   const s=t.settings||{}, sg=s.sigma||3;
+  // 1.7.3: when the mid-rental warning goes out (point of the rental) and what counts as short
+  const ec=$('#at-early-cfg');
+  if(!ec.contains(document.activeElement)) ec.innerHTML = t.warn_early ? `<span title="${T('El aviso a medio alquiler espera a que haya pasado esta parte del alquiler, y solo sale si va por debajo de este % de lo pagado. Cada alquiler puede tener el suyo (botón 📨 en el alquiler).')}">${T('pasado el')} <input id="at-prog" type="number" min="1" max="99" step="1" value="${Math.round((s.min_fraction||0.5)*100)}" style="width:62px"> ${T('% del alquiler · por debajo del')} <input id="at-max" type="number" min="1" max="100" step="1" value="${s.early_max_pct||95}" style="width:62px"> % <button class="small" id="at-early-save">${T('Guardar')}</button></span>` : '';
+  const sv=$('#at-early-save'); if(sv) sv.onclick=async()=>{
+    try{ await api('/api/tickets/settings',{early_progress_pct:$('#at-prog').value, early_max_pct:$('#at-max').value}); toast(T('Aviso a medio alquiler guardado')); sv.blur(); await refresh(); if(audit) renderAudit(); }catch(e){ toast(e.message,true); } };
   $('#at-rules').textContent=T('al terminar, si llegó < {pct} % más allá del ruido ({sg} σ) y MRR no lo ha reembolsado · plazo {h} h · una vez por alquiler', {pct:s.max_pct||100, sg, h:s.window_h||12});
   $('#at-rules').title=T('Cómo se decide: las shares llegan al azar (proceso de Poisson), así que un rig que entrega justo el 100 % se mide unas veces por encima y otras por debajo, más o menos 1/√(shares esperadas): con 10.000 shares esperadas, ±1 %. Por eso no basta con «menos del 100 %»: se avisa solo si faltan más de {sg} desviaciones (shares esperadas − recibidas > {sg}·√esperadas), algo que a un rig que cumplió le pasa ~1 de cada 700 veces, y además por debajo del {pct} %. Se mira tras terminar (MRR solo revisa entregas parciales cuando el alquiler acaba y da 12 h para reclamar), {after} h después del final: MRR revisa sola los alquileres cortos y reembolsa al acabar o hasta ~8 h después (pide esperar su revisión antes de abrir ticket). Se salta si MRR ya lo reembolsó (marca del alquiler o un Credit/Refund en tus movimientos). El botón «Abrir ticket» del historial está disponible desde el primer momento.', {sg, pct:s.max_pct||100, after:s.after_end_h!=null?s.after_end_h:8.5});
   const lg=(t.log||[]).filter(x=>!String(x.rental_id).endsWith(':early')&&x.verdict!=='refunded');
@@ -1643,7 +1663,8 @@ $('#at-msg').onchange=async ev=>{ const on=ev.target.checked;
   if(on && !await confirmDlg('<b>'+T('Publicar las pruebas al dueño')+'</b><p>'+T('Con cada aviso al terminar, el panel publicará las pruebas en el hilo de mensajes del alquiler en MRR (PUT /rental/&lt;id&gt;/message). Lo leen el dueño del rig y el soporte de MRR.')+'</p>')){ ev.target.checked=false; return; }
   try{ await api('/api/tickets/settings',{message_owner:on}); refresh(); }catch(e){ ev.target.checked=!on; toast(e.message,true); } };
 $('#at-early').onchange=async ev=>{ const on=ev.target.checked;
-  if(on && !await confirmDlg('<b>'+T('Avisar antes al dueño')+'</b><p>'+T('MRR pide contactar con el dueño antes de nada. Si a medio alquiler (pasado el 25 %, rig en línea) uno va claramente corto (por debajo del 95 %, 3 σ), el panel le dejará un mensaje amable con las cifras en el hilo del alquiler, una sola vez, y te avisará por Telegram.')+'</p>')){ ev.target.checked=false; return; }
+  const es=(state&&state.autoticket&&state.autoticket.settings)||{};
+  if(on && !await confirmDlg('<b>'+T('Avisar antes al dueño')+'</b><p>'+T('MRR pide contactar con el dueño antes de nada. Si pasado el {prog} % del alquiler (rig en línea) uno va claramente corto (por debajo del {max} %, 3 σ), el panel le dejará un mensaje amable con las cifras en el hilo del alquiler, una sola vez, y te avisará por Telegram.', {prog:Math.round((es.min_fraction||0.5)*100), max:es.early_max_pct||95})+'</p>')){ ev.target.checked=false; return; }
   try{ await api('/api/tickets/settings',{warn_early:on}); refresh(); }catch(e){ ev.target.checked=!on; toast(e.message,true); } };
 // Rentals from other markets seen on the gateway (no order here: measured only)
 function renderOthers(os){
