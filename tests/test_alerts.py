@@ -347,6 +347,21 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(self.cfgp).st_mode), 0o600)
         self.assertEqual(raw["api_key"], "k")                                 # the rest untouched
 
+    def test_edit_alerts_telegram_only(self):
+        # Telegram ticked, no npub: refused until the bot is set up, then it turns on
+        with self.assertRaises(RuntimeError):
+            dashboard.edit_alerts({"telegram": True, "enabled": True})
+        with open(self.cfgp) as f:
+            raw = json.load(f)
+        raw["telegram"] = {"token": "123456:" + "B" * 35, "chat_id": "77"}
+        with open(self.cfgp, "w") as f:
+            json.dump(raw, f)
+        m = dashboard.edit_alerts({"telegram": True, "enabled": True})
+        self.assertTrue(m["enabled"])
+        self.assertEqual(m["recipient_hex"], "")
+        with open(self.cfgp) as f:
+            self.assertTrue(json.load(f)["price_alert"]["enabled"])
+
     def test_market_listing_is_shared(self):
         calls = []
 
