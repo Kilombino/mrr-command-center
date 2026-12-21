@@ -1710,7 +1710,7 @@ async function earlyCfg(id){
   const at=(state&&state.autoticket)||{}, ov=(at.rentals||{})[String(id)]||{};
   const gp=Math.round(((at.settings||{}).min_fraction||0.5)*100);
   const ok=await confirmDlg(`<b>${T('Aviso a medio alquiler · #{id}', {id:esc(id)})}</b>
-    <p><label class="sub"><input type="checkbox" id="ec-off" ${ov.off?'checked':''}> ${T('no avisar al dueño en este alquiler')}</label></p>
+    <p><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="ec-off" style="width:auto;margin:0" ${ov.off?'checked':''}> ${T('no avisar al dueño en este alquiler')}</label></p>
     <p>${T('pasado el')} <input id="ec-pct" type="number" min="1" max="99" step="1" value="${ov.pct!=null?Math.round(ov.pct):''}" placeholder="${gp}" style="width:70px"> ${T('% del alquiler (vacío = el general, {p} %)', {p:gp})}</p>`, {yes:T('Guardar')});
   if(!ok) return;
   try{ await api('/api/tickets/rental',{rental_id:String(id), off:$('#ec-off').checked, pct:$('#ec-pct').value.trim()}); toast(T('Guardado para este alquiler')); await refresh(); if(audit) renderAudit(); }catch(e){ toast(e.message,true); }
