@@ -266,6 +266,9 @@ So the dashboard does this:
 - **"avisar antes al dueño a medio alquiler"** (off): MRR asks renters to contact the owner
   first, so a running rental that is clearly short (past `min_fraction`, rig online, below
   `early_max_pct` 95 %, 3 sigmas) gets one polite message on its thread with the figures.
+  From 1.7.3 it waits for half the rental by default (was a quarter); that point and the "short"
+  threshold are set next to the switch, and each running rental has a 📨 button to switch the
+  warning off for it or give it its own point (forgotten once the rental ends).
 - Nothing is sent in `read_only`. The ticket dialog also tells you when MRR has already
   refunded the rental.
 
@@ -514,7 +517,7 @@ Keys marked *market* decide which rigs the market card lists (and the upstream b
 | `audit.tickets.sigma` | `audit.sigma` (3) | standard deviations of shortfall needed after the end |
 | `audit.tickets.min_expected_shares` | 200 | shares the paid hashrate should have brought in, to judge at all |
 | `audit.tickets.after_end_h` / `window_h` | 8.5 / 12 | when to look after the end / MRR's claim window |
-| `audit.tickets.min_fraction` / `min_observed_h` / `early_max_pct` | 0.25 / 1 / 95 | the early warning to the owner |
+| `audit.tickets.min_fraction` / `min_observed_h` / `early_max_pct` | 0.5 / 1 / 95 | the early warning to the owner (the first and the last can also be set from the panel, which wins) |
 | `own_workers` / `own_user_agents` | `[]` | your own miners, never shown as rentals |
 | `other_sources` | p2phash, TideHash, RouteHash | `[{"name": …, "match": [substrings]}]` for detected rentals |
 

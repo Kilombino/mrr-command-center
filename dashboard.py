@@ -2060,7 +2060,8 @@ class Handler(BaseHTTPRequestHandler):
                     "pyblock": PYB[0].view() if PYB[0] else {"enabled": False},
                     "p2hash": p2h_view() if P2H[0] else {"enabled": False},
                     **_others_split(),
-                    "autoticket": (dict(tickets_mod.switches(AUDIT[0]), settings=tickets_mod.settings(c),
+                    "autoticket": (dict(tickets_mod.switches(AUDIT[0]), settings=tickets_mod.settings(c, AUDIT[0]),
+                                        rentals=tickets_mod.rental_overrides(AUDIT[0]),
                                         log=AUDIT[0].tickets(100)) if AUDIT[0] else None),
                 })
             if url.path == "/api/setup":
@@ -2112,8 +2113,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/tickets":
                 if not AUDIT[0]:
                     return self._json({"enabled": False})
-                return self._json(dict(tickets_mod.switches(AUDIT[0]), settings=tickets_mod.settings(cfg()),
-                                       log=AUDIT[0].tickets(50)))
+                return self._json(dict(tickets_mod.switches(AUDIT[0]), settings=tickets_mod.settings(cfg(), AUDIT[0]),
+                                       rentals=tickets_mod.rental_overrides(AUDIT[0]), log=AUDIT[0].tickets(50)))
             if url.path == "/api/rig-graph":
                 return self._json(rig_graph(int(q["id"][0]), int(q.get("hours", ["24"])[0])))
             if url.path == "/api/pyblock":
@@ -2258,10 +2259,25 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/tickets/settings":
                 if not AUDIT[0]:
                     return self._json({"error": "audit is off"}, 400)
+                if body.get("early_progress_pct") is not None or body.get("early_max_pct") is not None:
+                    try:
+                        tickets_mod.set_early(AUDIT[0], body.get("early_progress_pct"), body.get("early_max_pct"))
+                    except ValueError as e:
+                        return self._json({"error": str(e)}, 400)
                 sw = tickets_mod.set_switches(AUDIT[0], enabled=body.get("enabled"), message_owner=body.get("message_owner"),
                                               warn_early=body.get("warn_early"))
                 print(f"[autoticket] switches now {sw}", file=sys.stderr, flush=True)
-                return self._json(dict(ok=True, **sw))
+                return self._json(dict(ok=True, settings=tickets_mod.settings(cfg(), AUDIT[0]), **sw))
+            if self.path == "/api/tickets/rental":
+                # 1.7.3: one running rental's own mid-rental warning (off, or its own point)
+                if not AUDIT[0]:
+                    return self._json({"error": "audit is off"}, 400)
+                try:
+                    ov = tickets_mod.set_rental_override(AUDIT[0], body.get("rental_id"), body.get("off"),
+                                                         body.get("pct", "keep"))
+                except ValueError as e:
+                    return self._json({"error": str(e)}, 400)
+                return self._json({"ok": True, "override": ov, "rentals": tickets_mod.rental_overrides(AUDIT[0])})
             if self.path == "/api/own-workers":
                 return self._json({"ok": True, "own_workers": set_own_worker(body.get("user"), bool(body.get("on", True)))})
             if self.path == "/api/rent-address":

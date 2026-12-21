@@ -6,6 +6,11 @@
   and no npub was refused ("your npub is missing, or set up the Telegram bot"): the check did not
   see the bot's settings. It does now, so the npub can stay empty when the alerts only go to
   Telegram.
+- **Mid-rental warning to the owner, your way.** It now waits for half the rental by default
+  (it was a quarter). When it goes out (the point of the rental) and what counts as short (95 %
+  of what was paid by default) are set next to its switch, and each running rental has a 📨
+  button to switch the warning off for that rental or give it its own point; that setting is
+  forgotten once the rental ends.
 - Packaged (Umbrel, StartOS): the **MRR API key** card folds like the other cards. It starts
   folded once a key is linked (the title still shows which key) and open while there is none;
   it remembers how you leave it, and its buttons work in both states.

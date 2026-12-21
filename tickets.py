@@ -22,7 +22,9 @@ So there are three switches, all off by default:
     review, and its automatic refunds arrive at the end or 7.5-8.7 hours later.
   * message_owner: the same evidence is also posted on the rental's message thread.
   * warn_early: while a rental runs and is clearly short (the old mid-rental test), the
-    owner gets one early, polite message on the rental thread, as MRR asks.
+    owner gets one early, polite message on the rental thread, as MRR asks. 1.7.3: it waits for
+    half the rental by default (was a quarter); that point and the "short" threshold are set
+    from the panel, and each running rental can have it switched off or its own point.
 
 Why a noise test and not a plain "< 100 %": shares arrive as a Poisson process, so a rig
 delivering exactly 100 % shows a measured figure that wanders around it by about
@@ -41,21 +43,83 @@ DEFAULTS = {
                                   # (measured 20 nov 2026: at the end or 7.5-8.7 h later): wait for it
     "window_h": 12.0,             # MRR's claim window after the end
     # early warning to the owner, while the rental runs
-    "min_fraction": 0.25,         # part of the rental that must have elapsed
+    "min_fraction": 0.5,          # part of the rental that must have elapsed (1.7.3: was 0.25)
     "min_observed_h": 1.0,        # hours the audit must have watched the rental's own worker
     "early_max_pct": 95.0,        # only below this % (the sad face)
 }
 MRR = "https://www.miningrigrentals.com"
 KV_KEY = "autoticket"
+KV_RENTALS = "autoticket_rentals"   # 1.7.3: per running rental {"<id>": {"off": bool, "pct": % or None}}
 SWITCHES = ("enabled", "message_owner", "warn_early")
+EDITABLE = ("min_fraction", "early_max_pct")   # 1.7.3: set from the panel (kept with the switches)
 
 
-def settings(cfg):
+def settings(cfg, audit=None):
+    """config.json "audit.tickets" over the defaults, then what was set from the panel (audit kv)."""
     out = dict(DEFAULTS)
     out.update(((cfg.get("audit") or {}).get("tickets")) or {})
+    if audit is not None:
+        v = audit.kv_get(KV_KEY, {}) or {}
+        out.update({k: float(v[k]) for k in EDITABLE if v.get(k) is not None})
     if out["sigma"] is None:
         out["sigma"] = float((cfg.get("audit") or {}).get("sigma") or 3.0)
     return out
+
+
+def _pct(v, name, lo, hi):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name}: no es un número")
+    if x != x or x < lo or x > hi:
+        raise ValueError(f"{name}: entre {lo:g} y {hi:g} %")
+    return x
+
+
+def set_early(audit, progress_pct=None, max_pct=None):
+    """The mid-rental warning's global settings: the point of the rental it waits for (% of its
+    length) and the % of what was paid below which the rental counts as short."""
+    v = dict(audit.kv_get(KV_KEY, {}) or {})
+    if progress_pct is not None:
+        v["min_fraction"] = _pct(progress_pct, "punto del alquiler", 1, 99) / 100
+    if max_pct is not None:
+        v["early_max_pct"] = _pct(max_pct, "umbral", 1, 100)
+    audit.kv_set(KV_KEY, v)
+    return {k: v.get(k) for k in EDITABLE}
+
+
+def rental_overrides(audit):
+    return dict(audit.kv_get(KV_RENTALS, {}) or {})
+
+
+def set_rental_override(audit, rental_id, off=None, pct="keep"):
+    """One running rental's own mid-rental warning: `off` switches it off for that rental, `pct`
+    is its own point of the rental (None or "" = the global one; "keep" = unchanged)."""
+    rid = str(rental_id or "").strip()
+    if not rid.isdigit():
+        raise ValueError("alquiler no válido")
+    allv = rental_overrides(audit)
+    cur = dict(allv.get(rid) or {})
+    if off is not None:
+        cur["off"] = bool(off)
+    if pct != "keep":
+        cur["pct"] = None if pct in (None, "") else _pct(pct, "punto del alquiler", 1, 99)
+    if cur.get("off") or cur.get("pct") is not None:
+        allv[rid] = {"off": bool(cur.get("off")), "pct": cur.get("pct")}
+    else:
+        allv.pop(rid, None)
+    audit.kv_set(KV_RENTALS, allv)
+    return allv.get(rid) or {"off": False, "pct": None}
+
+
+def prune_overrides(audit, finished_ids):
+    """Forget the overrides of rentals that have ended (they are in the history)."""
+    allv = rental_overrides(audit)
+    done = {str(x) for x in finished_ids}
+    keep = {k: v for k, v in allv.items() if k not in done}
+    if len(keep) != len(allv):
+        audit.kv_set(KV_RENTALS, keep)
+    return len(allv) - len(keep)
 
 
 def switches(audit):
@@ -68,7 +132,9 @@ def set_switches(audit, **kw):
     for k in SWITCHES:
         if kw.get(k) is not None:
             cur[k] = bool(kw[k])
-    audit.kv_set(KV_KEY, cur)
+    v = dict(audit.kv_get(KV_KEY, {}) or {})     # 1.7.3: the warning's settings live here too
+    v.update(cur)
+    audit.kv_set(KV_KEY, v)
     return cur
 
 
@@ -115,8 +181,12 @@ def skip_reason(h, s):
     return "" if ok else why
 
 
-def early_eligible(r, a, s, now):
-    """(True, "") when a running MRR rental is clearly short: the early warning to the owner."""
+def early_eligible(r, a, s, now, ov=None):
+    """(True, "") when a running MRR rental is clearly short: the early warning to the owner.
+    `ov` is that rental's own setting ({"off", "pct"}), if any."""
+    ov = ov or {}
+    if ov.get("off"):
+        return False, "switched off for this rental"
     if r.get("ended") or not (r.get("left_h") or 0) > 0:
         return False, "not active"
     if r.get("rig_online") is not True:
@@ -129,7 +199,8 @@ def early_eligible(r, a, s, now):
     if paid <= 0 or a.get("delivered_th") is None or a["delivered_th"] >= paid * s["early_max_pct"] / 100:
         return False, "not below the threshold"
     start, end = r.get("start_unix") or 0, r.get("end_unix") or 0
-    if end <= start or (now - start) / (end - start) < s["min_fraction"]:
+    frac = ov["pct"] / 100 if ov.get("pct") is not None else s["min_fraction"]
+    if end <= start or (now - start) / (end - start) < frac:
         return False, "too early in the rental"
     if (a.get("elapsed_h") or 0) < s["min_observed_h"] or (a.get("expected_shares") or 0) < s["min_expected_shares"]:
         return False, "not enough audit data yet"
@@ -301,10 +372,12 @@ def check(audit, rentals, api_factory, notify, cfg, log=print, now=None):
     `rentals` are the dashboard's active MRR rentals (with rig_online), `api_factory()` an MRR
     client, `notify(cfg, text)` the Kilobot notice. Nothing at all while the switches are off
     or the dashboard is read-only."""
+    if rental_overrides(audit):     # a rental's own setting goes once it has ended
+        prune_overrides(audit, [h["rental_id"] for h in audit.history()["history"]])
     sw = switches(audit)
     if cfg.get("read_only") or not (sw["enabled"] or sw["warn_early"]):
         return []
-    s = settings(cfg)
+    s = settings(cfg, audit)
     now = now or time.time()
     done = []
     if sw["enabled"]:
@@ -340,9 +413,10 @@ def check(audit, rentals, api_factory, notify, cfg, log=print, now=None):
     if sw["warn_early"] and rentals:
         view = audit.view(rentals)
         by_id = {str(x["id"]): x for x in view["rentals"]}
+        ovs = rental_overrides(audit)
         for r in rentals:
             a = (by_id.get(str(r.get("id"))) or {}).get("analysis")
-            ok, _ = early_eligible(r, a, s, now)
+            ok, _ = early_eligible(r, a, s, now, ovs.get(str(r.get("id"))))
             key = f"{r.get('id')}:early"
             if not ok or not audit.ticket_claim(key, now, a.get("verdict"), a.get("pct"),
                                                 float(r["average_pct"]) if r.get("average_pct") not in (None, "") else None,

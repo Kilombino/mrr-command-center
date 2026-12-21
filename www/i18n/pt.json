@@ -713,7 +713,6 @@
  "Publicar las pruebas al dueño": "Publicar as provas ao dono",
  "Con cada aviso al terminar, el panel publicará las pruebas en el hilo de mensajes del alquiler en MRR (PUT /rental/&lt;id&gt;/message). Lo leen el dueño del rig y el soporte de MRR.": "Com cada aviso ao terminar, o painel publicará as provas no fio de mensagens do aluguel no MRR (PUT /rental/&lt;id&gt;/message). São lidas pelo dono do rig e pelo suporte do MRR.",
  "Avisar antes al dueño": "Avisar antes o dono",
- "MRR pide contactar con el dueño antes de nada. Si a medio alquiler (pasado el 25 %, rig en línea) uno va claramente corto (por debajo del 95 %, 3 σ), el panel le dejará un mensaje amable con las cifras en el hilo del alquiler, una sola vez, y te avisará por Telegram.": "O MRR pede para contatar o dono antes de tudo. Se no meio do aluguel (passados 25 %, rig online) um estiver claramente abaixo (menos de 95 %, 3 σ), o painel deixará uma mensagem gentil com os números no fio do aluguel, uma única vez, e avisará você pelo Telegram.",
  "Sin worker: shares × dificultad de las conexiones de este mercado que pagan a esta dirección": "Sem worker: shares × dificuldade das conexões deste mercado que pagam a este endereço",
  "(desde {hosts})": "(de {hosts})",
  "agente {ua}": "agente {ua}",
@@ -1154,5 +1153,19 @@
  "🤖 Alquiler automático: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/día · ≈ {round2} {unit2} (fee incluida) · alquiler {rid}{again}. Hoy llevas ≈ {round3} de {round4} {unit3}.": "🤖 Aluguel automático: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/dia · ≈ {round2} {unit2} (taxa incluída) · aluguel {rid}{again}. Hoje você já gastou ≈ {round3} de {round4} {unit3}.",
  "Asia-Pacífico": "Ásia-Pacífico",
  "Sudamérica": "América do Sul",
- "África": "África"
+ "África": "África",
+ "Aviso al dueño a medio alquiler para este alquiler: apagarlo o darle su propio punto": "Aviso ao dono a meio do aluguel para este aluguel: desligá-lo ou dar-lhe o seu próprio ponto",
+ "aviso apagado": "aviso desligado",
+ "aviso al {p} %": "aviso aos {p} %",
+ "Aviso a medio alquiler · #{id}": "Aviso a meio do aluguel · #{id}",
+ "no avisar al dueño en este alquiler": "não avisar o dono neste aluguel",
+ "pasado el": "passados",
+ "% del alquiler (vacío = el general, {p} %)": "% do aluguel (vazio = o geral, {p} %)",
+ "Guardado para este alquiler": "Guardado para este aluguel",
+ "El aviso a medio alquiler espera a que haya pasado esta parte del alquiler, y solo sale si va por debajo de este % de lo pagado. Cada alquiler puede tener el suyo (botón 📨 en el alquiler).": "O aviso a meio do aluguel espera que tenha passado esta parte do aluguel e só sai se estiver abaixo desta % do que foi pago. Cada aluguel pode ter o seu (botão 📨 no aluguel).",
+ "% del alquiler · por debajo del": "% do aluguel · abaixo de",
+ "Aviso a medio alquiler guardado": "Aviso a meio do aluguel guardado",
+ "MRR pide contactar con el dueño antes de nada. Si pasado el {prog} % del alquiler (rig en línea) uno va claramente corto (por debajo del {max} %, 3 σ), el panel le dejará un mensaje amable con las cifras en el hilo del alquiler, una sola vez, y te avisará por Telegram.": "A MRR pede para contactar primeiro o dono. Se, passados {prog} % do aluguel (rig online), um estiver claramente curto (abaixo de {max} %, 3 σ), o painel deixa ao dono uma mensagem educada com os números no fio do aluguel, uma só vez, e avisa-te pelo Telegram.",
+ "alquiler no válido": "aluguel inválido",
+ "punto del alquiler": "ponto do aluguel"
 }

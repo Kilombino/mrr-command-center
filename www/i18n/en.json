@@ -713,7 +713,6 @@
  "Publicar las pruebas al dueño": "Post the evidence to the owner",
  "Con cada aviso al terminar, el panel publicará las pruebas en el hilo de mensajes del alquiler en MRR (PUT /rental/&lt;id&gt;/message). Lo leen el dueño del rig y el soporte de MRR.": "With each notice at the end, the panel will post the evidence in the rental's message thread on MRR (PUT /rental/&lt;id&gt;/message). The rig owner and MRR support read it.",
  "Avisar antes al dueño": "Warn the owner first",
- "MRR pide contactar con el dueño antes de nada. Si a medio alquiler (pasado el 25 %, rig en línea) uno va claramente corto (por debajo del 95 %, 3 σ), el panel le dejará un mensaje amable con las cifras en el hilo del alquiler, una sola vez, y te avisará por Telegram.": "MRR asks you to contact the owner first. If mid-rental (past 25 %, rig online) one is clearly short (below 95 %, 3 σ), the panel will leave a friendly message with the figures in the rental's thread, only once, and notify you by Telegram.",
  "Sin worker: shares × dificultad de las conexiones de este mercado que pagan a esta dirección": "No worker: shares × difficulty of this market's connections paying to this address",
  "(desde {hosts})": "(from {hosts})",
  "agente {ua}": "agent {ua}",
@@ -1154,5 +1153,19 @@
  "🤖 Alquiler automático: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/día · ≈ {round2} {unit2} (fee incluida) · alquiler {rid}{again}. Hoy llevas ≈ {round3} de {round4} {unit3}.": "🤖 Automatic rental: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/day · ≈ {round2} {unit2} (fee included) · rental {rid}{again}. Today so far ≈ {round3} of {round4} {unit3}.",
  "Asia-Pacífico": "Asia-Pacific",
  "Sudamérica": "South America",
- "África": "Africa"
+ "África": "Africa",
+ "Aviso al dueño a medio alquiler para este alquiler: apagarlo o darle su propio punto": "Mid-rental warning to the owner for this rental: switch it off or give it its own point",
+ "aviso apagado": "warning off",
+ "aviso al {p} %": "warning at {p} %",
+ "Aviso a medio alquiler · #{id}": "Mid-rental warning · #{id}",
+ "no avisar al dueño en este alquiler": "don't warn the owner on this rental",
+ "pasado el": "after",
+ "% del alquiler (vacío = el general, {p} %)": "% of the rental (empty = the general one, {p} %)",
+ "Guardado para este alquiler": "Saved for this rental",
+ "El aviso a medio alquiler espera a que haya pasado esta parte del alquiler, y solo sale si va por debajo de este % de lo pagado. Cada alquiler puede tener el suyo (botón 📨 en el alquiler).": "The mid-rental warning waits until this part of the rental has passed, and only goes out if the rental is below this % of what was paid. Each rental can have its own (📨 button on the rental).",
+ "% del alquiler · por debajo del": "% of the rental · below",
+ "Aviso a medio alquiler guardado": "Mid-rental warning saved",
+ "MRR pide contactar con el dueño antes de nada. Si pasado el {prog} % del alquiler (rig en línea) uno va claramente corto (por debajo del {max} %, 3 σ), el panel le dejará un mensaje amable con las cifras en el hilo del alquiler, una sola vez, y te avisará por Telegram.": "MRR asks you to contact the owner first. If, after {prog} % of the rental (rig online), one is clearly short (below {max} %, 3 σ), the panel leaves the owner a polite message with the figures on the rental's thread, only once, and tells you on Telegram.",
+ "alquiler no válido": "invalid rental",
+ "punto del alquiler": "point of the rental"
 }

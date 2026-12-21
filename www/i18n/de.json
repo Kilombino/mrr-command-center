@@ -713,7 +713,6 @@
  "Publicar las pruebas al dueño": "Belege an den Besitzer senden",
  "Con cada aviso al terminar, el panel publicará las pruebas en el hilo de mensajes del alquiler en MRR (PUT /rental/&lt;id&gt;/message). Lo leen el dueño del rig y el soporte de MRR.": "Bei jedem Hinweis am Ende veröffentlicht das Panel die Belege im Nachrichtenverlauf der Miete auf MRR (PUT /rental/&lt;id&gt;/message). Lesen der Rig-Besitzer und der MRR-Support.",
  "Avisar antes al dueño": "Besitzer vorab warnen",
- "MRR pide contactar con el dueño antes de nada. Si a medio alquiler (pasado el 25 %, rig en línea) uno va claramente corto (por debajo del 95 %, 3 σ), el panel le dejará un mensaje amable con las cifras en el hilo del alquiler, una sola vez, y te avisará por Telegram.": "MRR verlangt, zuerst den Besitzer zu kontaktieren. Wenn eine Miete zur Halbzeit (nach 25 %, Rig online) klar zu wenig liefert (unter 95 %, 3 σ), hinterlässt das Panel einmalig eine freundliche Nachricht mit den Zahlen im Verlauf der Miete und benachrichtigt dich per Telegram.",
  "Sin worker: shares × dificultad de las conexiones de este mercado que pagan a esta dirección": "Kein Worker: Shares × Difficulty der Verbindungen dieses Markts, die an diese Adresse zahlen",
  "(desde {hosts})": "(von {hosts})",
  "agente {ua}": "Agent {ua}",
@@ -1154,5 +1153,19 @@
  "🤖 Alquiler automático: rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/día · ≈ {round2} {unit2} (fee incluida) · alquiler {rid}{again}. Hoy llevas ≈ {round3} de {round4} {unit3}.": "🤖 Automatische Miete: Rig {id} \"{i}\" · {th} TH/s × {hours} h · {round} {unit}/TH/Tag · ≈ {round2} {unit2} (inkl. Gebühr) · Miete {rid}{again}. Heute bisher ≈ {round3} von {round4} {unit3}.",
  "Asia-Pacífico": "Asien-Pazifik",
  "Sudamérica": "Südamerika",
- "África": "Afrika"
+ "África": "Afrika",
+ "Aviso al dueño a medio alquiler para este alquiler: apagarlo o darle su propio punto": "Hinweis an den Besitzer zur Mietmitte für diese Miete: ausschalten oder einen eigenen Zeitpunkt geben",
+ "aviso apagado": "Hinweis aus",
+ "aviso al {p} %": "Hinweis bei {p} %",
+ "Aviso a medio alquiler · #{id}": "Hinweis zur Mietmitte · #{id}",
+ "no avisar al dueño en este alquiler": "den Besitzer bei dieser Miete nicht benachrichtigen",
+ "pasado el": "nach",
+ "% del alquiler (vacío = el general, {p} %)": "% der Miete (leer = die allgemeine Einstellung, {p} %)",
+ "Guardado para este alquiler": "Für diese Miete gespeichert",
+ "El aviso a medio alquiler espera a que haya pasado esta parte del alquiler, y solo sale si va por debajo de este % de lo pagado. Cada alquiler puede tener el suyo (botón 📨 en el alquiler).": "Der Hinweis zur Mietmitte wartet, bis dieser Teil der Miete vorbei ist, und geht nur raus, wenn sie unter diesem % des Bezahlten liegt. Jede Miete kann ihren eigenen haben (📨-Knopf bei der Miete).",
+ "% del alquiler · por debajo del": "% der Miete · unter",
+ "Aviso a medio alquiler guardado": "Hinweis zur Mietmitte gespeichert",
+ "MRR pide contactar con el dueño antes de nada. Si pasado el {prog} % del alquiler (rig en línea) uno va claramente corto (por debajo del {max} %, 3 σ), el panel le dejará un mensaje amable con las cifras en el hilo del alquiler, una sola vez, y te avisará por Telegram.": "MRR bittet, zuerst den Besitzer zu kontaktieren. Liegt eine Miete nach {prog} % ihrer Dauer (Rig online) klar zu niedrig (unter {max} %, 3 σ), hinterlässt das Panel dem Besitzer einmalig eine höfliche Nachricht mit den Zahlen im Verlauf der Miete und benachrichtigt dich per Telegram.",
+ "alquiler no válido": "ungültige Miete",
+ "punto del alquiler": "Zeitpunkt der Miete"
 }
