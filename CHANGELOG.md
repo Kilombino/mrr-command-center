@@ -6,6 +6,9 @@
   and no npub was refused ("your npub is missing, or set up the Telegram bot"): the check did not
   see the bot's settings. It does now, so the npub can stay empty when the alerts only go to
   Telegram.
+- Packaged (Umbrel, StartOS): the **MRR API key** card folds like the other cards. It starts
+  folded once a key is linked (the title still shows which key) and open while there is none;
+  it remembers how you leave it, and its buttons work in both states.
 
 ## 1.7.2 (19 Dec 2026)
 

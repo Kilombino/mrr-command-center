@@ -364,8 +364,9 @@ body.nobot .bot-ui{display:none!important}
 </header>
 
 <main>
-  <section class="card span12" id="apicard"><i class="corner tr"></i><i class="corner bl"></i>
-    <h2>Clave API de MRR <span class="right row"><button id="btn-key-change" class="small">Meter otra clave</button> <button id="btn-key-unlink" class="small">Desvincular</button></span></h2>
+  <section class="card span12 coll" data-k="api" id="apicard"><i class="corner tr"></i><i class="corner bl"></i>
+    <h2 class="ctog">Clave API de MRR <span class="muted" id="api-sum" style="font:500 12px var(--mono);letter-spacing:0;text-transform:none"></span><span class="right row"><button id="btn-key-change" class="small">Meter otra clave</button> <button id="btn-key-unlink" class="small">Desvincular</button></span></h2>
+    <div class="cbody">
     <div id="apiinfo" class="muted">consultando…</div>
     <div class="row" style="margin-top:10px;gap:8px;align-items:center"><span class="muted">Perfil de pool para alquilar:</span>
       <select id="sel-profile" style="min-width:260px"></select> <button id="btn-profile" class="small">Usar este</button></div>
@@ -380,6 +381,7 @@ body.nobot .bot-ui{display:none!important}
       <span class="muted" style="font-size:12px">Cambiarlo solo afecta a los pedidos nuevos; los que están en marcha siguen minando donde empezaron. Para ver cada gateway por separado (su hashrate, sus ASICs y sus alquileres), ponle su página de estado en la tarjeta «Tus gateways».</span></div>
     <div class="row" style="margin-top:6px;gap:8px;align-items:center;flex-wrap:wrap"><span class="muted">cobro (opcional):</span><input id="pyb-set-addr" placeholder="bc1… (vacío = la del perfil de MRR)" autocomplete="off" spellcheck="false" style="min-width:260px">
       <button id="btn-pyb-set" class="small">Guardar</button></div>
+    </div>
     </div>
   </section>
   <div class="gwview" id="gwview" style="display:none"></div>
@@ -1412,6 +1414,7 @@ document.querySelectorAll('.coll').forEach(c=>{
   const first=t.firstChild; if(first&&first.nodeType===3) ti.appendChild(first); t.insertBefore(ti,t.firstChild);
   t.setAttribute('role','button'); t.tabIndex=0;
   const set=open=>{ c.classList.toggle('open',open); t.setAttribute('aria-expanded',String(open)); };
+  c._collSet=set; c._collSaved=()=>collGet(k)!==null;
   const saved=collGet(k); set(saved===null?COLL_OPEN.has(k):saved==='1');
   const toggle=()=>{ const open=!c.classList.contains('open'); set(open); collSet(k,open); if(open&&COLL_ON_OPEN[k]) COLL_ON_OPEN[k](); };
   t.addEventListener('click',ev=>{ if(ev.target.closest('button,input,select,textarea,label,a')) return; toggle(); });
@@ -1640,6 +1643,11 @@ async function loadSetup(openIfMissing){
   try{ setupState=await api('/api/setup'); }catch(e){ $('#apiinfo').textContent=T('error: {err}', {err:e.message}); return; }
   const S=setupState, p=S.permissions||{};
   $('#btn-key-unlink').style.display=S.linked?'':'none';
+  // 1.7.3: the key card folds like the others: open while there is no key, folded by default once
+  // one is linked (then it remembers what you leave it); the title says which key is linked
+  const kc=$('#apicard');
+  if(kc._collSet){ if(!S.linked) kc._collSet(true); else if(!kc._collSaved()) kc._collSet(false); }
+  $('#api-sum').innerHTML = S.linked ? ' · '+esc(S.key_hint||'')+(S.username?' · '+esc(S.username):'') : '';
   $('#btn-key-change').textContent=S.linked?T('Meter otra clave'):T('Vincular clave');
   $('#apiinfo').innerHTML = S.linked
     ? `${T('Vinculada {key}', {key:'<b class="mono">'+esc(S.key_hint)+'</b>'})}${S.username?' '+T('de {user}', {user:'<b>'+esc(S.username)+'</b>'}):''} · ${T('permisos:')} Withdraw <b>${esc(PERM[p.withdraw]||p.withdraw||'?')}</b>, Rent <b>${esc(PERM[p.rent]||p.rent||'?')}</b>, Rigs <b>${esc(PERM[p.rigs]||p.rigs||'?')}</b>`
