@@ -1969,6 +1969,19 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as e:
                     return self._json({"ok": False, "error": str(e)}, 400)
                 return self._json({"ok": True, "blacklist": AUDIT[0].blacklist()})
+            if self.path == "/api/blacklist/import":
+                # 1.7.4: rig ids from a list; dry_run counts first, replace needs replace_confirm too
+                if not AUDIT[0]:
+                    return self._json({"error": "audit is off"}, 400)
+                replace = bool(body.get("replace"))
+                dry = bool(body.get("dry_run"))
+                if replace and not dry and not body.get("replace_confirm"):
+                    return self._json({"ok": False, "error": "reemplazar la lista entera necesita confirmación"}, 400)
+                try:
+                    r = AUDIT[0].blacklist_import(str(body.get("text") or "")[:400000], replace=replace, dry_run=dry)
+                except ValueError as e:
+                    return self._json({"ok": False, "error": str(e)}, 400)
+                return self._json(dict(ok=True, **r))
             if self.path == "/api/history/delete":
                 if not AUDIT[0]:
                     return self._json({"error": "audit is off"}, 400)
