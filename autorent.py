@@ -99,7 +99,7 @@ def clean(updates):
         elif k == "rerent_min_pct":
             out[k] = _num(v, "re-alquilar desde %", 1, 500)
         elif k == "max_concurrent":
-            out[k] = int(_num(v, "alquileres a la vez", 1, 50))
+            out[k] = int(_num(v, "alquileres a la vez", 1, 1000))
         elif k == "interval_min":
             out[k] = int(_num(v, "intervalo", 1, 1440))
         elif k in NUMS:
