@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.4 (23 Dec 2026)
+
+- **Export and import the blacklist by rig ID.** Under ⭐ Favourites and 👎 blacklist, *Export
+  blacklist* shows the list as rig IDs, one per line with the rig's name and why it is there after
+  a #, to copy or download as a .txt. *Import blacklist* takes a pasted or uploaded list of rig
+  IDs or MRR rig links, separated by commas, spaces or lines (anything after # is ignored), and
+  shows first how many are new, how many were already there and which are not valid. Saving adds
+  them (marked "imported") and takes nothing off; *Replace the whole list* takes off the rigs not
+  in it, only after a confirmation. So a list can move between panels, or be shared.
+- **Automatic rentals at once: up to 1000** (it was 50). What limits the spending is still the
+  daily budget, the maximum per rental and the price ceiling.
+
 ## 1.7.3 (21 Dec 2026)
 
 - **Price alerts by Telegram only.** Turning the alerts on with Telegram ticked, the bot set up
