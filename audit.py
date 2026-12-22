@@ -46,6 +46,7 @@ import contextlib
 import sys
 import math
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -650,6 +651,29 @@ class Audit:
                 conn.execute("DELETE FROM blacklist WHERE rig_id=?", (rig,))
                 conn.execute("INSERT OR REPLACE INTO blacklist_cleared VALUES (?,?)", (rig, now))
 
+    def blacklist_import(self, text, replace=False, dry_run=False, now=None):
+        """1.7.4: rigs by id from a pasted or uploaded list (see parse_rig_ids). Adds them as "import"
+        and never takes anything off, unless [replace]: then every rig not in the list leaves it (as
+        a manual removal would). [dry_run] only counts. Returns what it did (or would do)."""
+        ids, invalid = parse_rig_ids(text)
+        if not ids:
+            raise ValueError("no hay ningún ID de rig válido en la lista")
+        now = int(now or time.time())
+        with self.db() as conn:
+            have = {r["rig_id"] for r in conn.execute("SELECT rig_id FROM blacklist")}
+            new = [r for r in ids if r not in have]
+            gone = sorted(have - set(ids), key=int) if replace else []
+            if not dry_run:
+                for rig in new:
+                    conn.execute("DELETE FROM blacklist_cleared WHERE rig_id=?", (rig,))
+                    self._blacklist_put(conn, rig, None, "import", None, None, now)
+                for rig in gone:
+                    conn.execute("DELETE FROM blacklist WHERE rig_id=?", (rig,))
+                    conn.execute("INSERT OR REPLACE INTO blacklist_cleared VALUES (?,?)", (rig, now))
+        return {"valid": len(ids), "added": len(new), "present": len(ids) - len(new), "invalid": invalid[:20],
+                "invalid_count": len(invalid), "removed": len(gone), "total": len(have) + len(new) - len(gone),
+                "saved": not dry_run}
+
     def add_history(self, row):
         """Store a finished rental from another source (PyBLØCK): a dict with the history columns."""
         cols = ("rental_id", "rig_id", "rig_name", "start_unix", "end_unix", "advertised_th", "mrr_average_th",
@@ -789,6 +813,35 @@ class Audit:
             st = dict(_status)
         return {"rentals": out, "series": self.series(workers), "sync": st,
                 "assign_workers": bool(self.s["assign_workers"]), "sigma": self.s["sigma"]}
+
+
+RIG_URL = re.compile(r"/rigs?/(\d+)")
+MAX_IMPORT = 5000
+
+
+def parse_rig_ids(text):
+    """1.7.4: rig ids from a list as people paste it: separated by commas, semicolons, spaces or
+    new lines; a rig's MRR link counts as its id; anything after # on a line is a comment (the
+    export puts the name and reasons there). Returns (ids in order without repeats, invalid tokens)."""
+    ids, seen, invalid = [], set(), []
+    for line in str(text or "").splitlines():
+        line = line.split("#", 1)[0]
+        for tok in re.split(r"[\s,;]+", line):
+            tok = tok.strip()
+            if not tok:
+                continue
+            m = RIG_URL.search(tok)
+            rig = m.group(1) if m else tok
+            if not rig.isdigit() or len(rig) > 12 or int(rig) == 0:
+                invalid.append(tok[:40])
+                continue
+            rig = str(int(rig))
+            if rig not in seen:
+                seen.add(rig)
+                ids.append(rig)
+    if len(ids) > MAX_IMPORT:
+        raise ValueError(f"demasiados rigs en la lista (máximo {MAX_IMPORT})")
+    return ids, invalid
 
 
 HISTORY_INSERT = ("INSERT OR REPLACE INTO history (rental_id, rig_id, rig_name, start_unix, end_unix, advertised_th,"

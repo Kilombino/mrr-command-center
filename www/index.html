@@ -173,6 +173,9 @@ button.primary:hover{box-shadow:0 0 18px rgba(247,147,26,.55);color:#000}
 button.danger{border-color:rgba(255,59,92,.6);color:var(--bad);background:rgba(255,59,92,.06)}
 button.danger:hover{box-shadow:0 0 14px rgba(255,59,92,.35);color:#fff;background:rgba(255,59,92,.35)}
 button.small{padding:3px 9px;font-size:11px}
+.bl-tools textarea{width:100%;box-sizing:border-box;min-height:90px;resize:vertical;font:12px var(--mono);background:#080c15;color:var(--text);border:1px solid var(--line2);padding:6px;margin:6px 0}
+.bl-tools .bl-rep{font-size:12px;display:inline-flex;gap:6px;align-items:center}
+.bl-tools p{font-size:12px;margin:6px 0}
 button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
 input,select{background:#080c15;color:var(--text);border:1px solid var(--line2);padding:7px 9px;font:500 14px var(--mono);width:100%;outline:none;transition:.15s}
 input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 10px rgba(25,215,255,.25)}
@@ -537,7 +540,22 @@ body.nobot .bot-ui{display:none!important}
     <div class="scroll"><table id="t-hist"><thead><tr><th></th><th>Rig</th><th>Terminó</th><th>Duró</th><th title="Hashrate contratado">Pagado</th><th>MRR dijo</th><th title="Lo que llegó al gateway en todo el alquiler">Recibido</th><th>Veredicto</th><th>Coste</th><th title="Lo que MRR te ha devuelto (Credit/Refund en tus movimientos de MRR) y qué parte es de lo que pagaste">Reembolso</th><th title="Si se abrió ticket: desde el botón del panel, marcado a mano (por ejemplo si lo abriste en la web de MRR) o aviso del ticket automático. MRR no tiene API de tickets: es un registro del panel">Ticket</th><th></th></tr></thead><tbody></tbody></table></div>
     <div class="mktsub coll" data-k="hist-favs" style="margin:12px 0 0">
       <h3 class="ctog">⭐ Favoritos y 👎 lista negra <span class="cnt" id="favs-cnt"></span></h3>
-      <div class="cbody"><div id="favs"></div></div>
+      <div class="cbody"><div id="favs"></div>
+        <div id="bl-tools" class="bl-tools">
+          <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="small" id="bl-exp-btn" type="button">Exportar lista negra</button><button class="small" id="bl-imp-btn" type="button">Importar lista negra</button></div>
+          <div id="bl-exp" hidden>
+            <textarea id="bl-exp-text" class="nomask" rows="6" readonly spellcheck="false"></textarea>
+            <div class="row" style="gap:6px"><button class="small" id="bl-exp-copy" type="button">Copiar</button><button class="small" id="bl-exp-dl" type="button">Descargar .txt</button></div>
+          </div>
+          <div id="bl-imp" hidden>
+            <p class="muted">Pega IDs de rig o enlaces de MRR, separados por comas, espacios o líneas; lo que va detrás de # se ignora. Se añaden a la lista negra: no se quita nada salvo que marques reemplazar.</p>
+            <textarea id="bl-imp-text" class="nomask" rows="6" spellcheck="false" placeholder="388569, 412345"></textarea>
+            <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><input type="file" id="bl-imp-file" accept=".txt,.csv,text/plain"><label class="bl-rep"><input type="checkbox" id="bl-imp-replace"> Reemplazar la lista entera (quita los rigs que no estén)</label></div>
+            <div class="row" style="gap:6px"><button class="small" id="bl-imp-check" type="button">Revisar</button><button class="small" id="bl-imp-save" type="button" disabled>Guardar</button></div>
+            <div id="bl-imp-res" class="muted"></div>
+          </div>
+        </div>
+      </div>
     </div>
     </div>
   </section>
@@ -697,7 +715,7 @@ body.nobot .bot-ui{display:none!important}
     <div class="pa-grid">
       <label class="imp"><span>Presupuesto diario (<span class="ar-unit">sats</span>, últimas 24 h)</span><input id="ar-daily_budget" type="number" min="0" step="any" placeholder="obligatorio"></label>
       <label class="imp"><span>Máximo por alquiler (<span class="ar-unit">sats</span>, con fee)</span><input id="ar-max_per_rental" type="number" min="0" step="any" placeholder="obligatorio"></label>
-      <label>Alquileres automáticos a la vez<input id="ar-max_concurrent" type="number" min="1" max="50" step="1"></label>
+      <label>Alquileres automáticos a la vez<input id="ar-max_concurrent" type="number" min="1" max="1000" step="1"></label>
       <label>Mirar cada (minutos)<input id="ar-interval_min" type="number" min="1" max="1440" step="1"></label>
     </div>
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
@@ -1572,8 +1590,57 @@ function blackWhy(b){
   if(r.includes('sad')) out.push(T('carita triste')+(b.pct!=null?' ('+T('dio el {pct} %', {pct:Math.round(b.pct)})+')':'')); 
   if(r.includes('ticket')) out.push(T('ticket abierto'));
   if(r.includes('manual')) out.push(T('marcado a mano'));
+  if(r.includes('import')) out.push(T('importado'));
   return out.join(' · ')+(b.rental_id?' · '+T('alquiler {id}', {id:b.rental_id}):'');
 }
+// 1.7.4: the blacklist goes out as rig ids (one per line, name and reasons after #) and comes back
+// from a pasted or uploaded list: reviewed first, then merged; replacing the whole list asks first
+function blExportText(){
+  const BL=(hist&&hist.blacklist)||[];
+  const head='# MRR Command Center · '+T('lista negra')+' · '+(BL.length===1?T('{n} rig', {n:BL.length}):T('{n} rigs', {n:BL.length}))+' · '+new Date().toISOString().slice(0,10);
+  return [head].concat(BL.map(b=>b.rig_id+'  # '+String(unent(b.rig_name||'')).replace(/[\r\n#]+/g,' ').trim()+(blackWhy(b)?' · '+blackWhy(b):''))).join('\n')+'\n';
+}
+function blCopy(t){ const ok=()=>toast(T('Copiado'));
+  const fallback=()=>{ const ta=document.createElement('textarea'); ta.value=t; ta.className='nomask'; ta.style.cssText='position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select(); let r=false; try{ r=document.execCommand('copy'); }catch(e){} ta.remove(); return r; };
+  (navigator.clipboard&&window.isSecureContext?navigator.clipboard.writeText(t):Promise.reject()).then(ok,()=>fallback()?ok():toast(T('No se pudo copiar'),true)); }
+(function blTools(){
+  const exp=$('#bl-exp'), imp=$('#bl-imp'), txt=$('#bl-imp-text'), save=$('#bl-imp-save'), res=$('#bl-imp-res'), rep=$('#bl-imp-replace');
+  if(!exp) return;
+  let checked=null;
+  const reset=()=>{ checked=null; save.disabled=true; res.textContent=''; };
+  $('#bl-exp-btn').onclick=()=>{ exp.hidden=!exp.hidden; imp.hidden=true; if(!exp.hidden) $('#bl-exp-text').value=blExportText(); };
+  $('#bl-imp-btn').onclick=()=>{ imp.hidden=!imp.hidden; exp.hidden=true; };
+  $('#bl-exp-copy').onclick=()=>blCopy($('#bl-exp-text').value=blExportText());
+  $('#bl-exp-dl').onclick=()=>{ const t=$('#bl-exp-text').value=blExportText();
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));
+    a.download='mrr-blacklist-'+new Date().toISOString().slice(0,10)+'.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); };
+  txt.oninput=reset; rep.onchange=reset;
+  $('#bl-imp-file').onchange=ev=>{ const f=ev.target.files&&ev.target.files[0]; if(!f) return;
+    if(f.size>400000){ toast(T('El archivo es demasiado grande'),true); return; }
+    f.text().then(t=>{ txt.value=t; reset(); }).catch(()=>toast(T('No se pudo leer el archivo'),true)); };
+  const summary=r=>{
+    let m=T('{v} IDs válidos: {a} nuevos, {p} ya estaban', {v:r.valid, a:r.added, p:r.present});
+    if(r.invalid_count) m+=' · '+T('{n} no válidos', {n:r.invalid_count})+': '+r.invalid.map(x=>esc(x)).join(', ')+(r.invalid_count>r.invalid.length?'…':'');
+    if(rep.checked) m+=' · '+T('se quitarían {n} rigs que no están en tu lista', {n:r.removed});
+    return m; };
+  $('#bl-imp-check').onclick=async()=>{
+    try{ const r=await api('/api/blacklist/import',{text:txt.value, replace:rep.checked, dry_run:true});
+      checked=txt.value; res.innerHTML=summary(r); save.disabled=!(r.added||(rep.checked&&r.removed)); }
+    catch(e){ reset(); toast(e.message,true); } };
+  save.onclick=async()=>{
+    if(checked!==txt.value) return reset();
+    const body={text:txt.value, replace:rep.checked};
+    if(rep.checked){
+      const r=await api('/api/blacklist/import',{text:txt.value, replace:true, dry_run:true}).catch(e=>{ toast(e.message,true); return null; });
+      if(!r) return;
+      if(!confirm(T('¿Reemplazar la lista negra entera? Se quitarán {n} rigs que no están en tu lista.', {n:r.removed}))) return;
+      body.replace_confirm=true; }
+    try{ const r=await api('/api/blacklist/import',body);
+      toast(T('Lista negra: {a} añadidos, {r} quitados, {t} en total', {a:r.added, r:r.removed, t:r.total}));
+      txt.value=''; rep.checked=false; reset(); imp.hidden=true; await loadHistory(); loadMarket(); }
+    catch(e){ toast(e.message,true); } };
+})();
 function favSet(){ return new Set(((hist&&hist.favorites)||[]).map(f=>String(f.rig_id))); }
 async function loadHistory(){
   try{ hist=await api('/api/history'); }catch(e){ return; }

@@ -88,5 +88,62 @@ class BlacklistTest(unittest.TestCase):
             a.blacklist_set("", on=True)
 
 
+class ImportExportTests(unittest.TestCase):
+    """1.7.4: the list goes out as rig ids and comes back from a pasted or uploaded list."""
+
+    def test_parse_separators_links_comments_and_repeats(self):
+        ids, bad = audit_mod.parse_rig_ids("12, 13;14\t15\n"
+                                           "https://www.miningrigrentals.com/rigs/388569\n"
+                                           "16 # Rig dieciséis · ticket\n"
+                                           "# only a comment\n12 013 foo 0 -5 1234567890123")
+        self.assertEqual(ids, ["12", "13", "14", "15", "388569", "16"])     # 013 = 13, already there
+        self.assertEqual(bad, ["foo", "0", "-5", "1234567890123"])
+
+    def test_parse_empty_and_too_many(self):
+        self.assertEqual(audit_mod.parse_rig_ids(""), ([], []))
+        self.assertEqual(audit_mod.parse_rig_ids(None), ([], []))
+        with self.assertRaises(ValueError):
+            audit_mod.parse_rig_ids(" ".join(str(i) for i in range(1, audit_mod.MAX_IMPORT + 2)))
+
+    def test_import_merges_and_never_wipes(self):
+        a = fresh()
+        a.blacklist_set("77", "Otro rig", True)
+        r = a.blacklist_import("77 78 79 xx", dry_run=True)       # a preview saves nothing
+        self.assertEqual((r["valid"], r["added"], r["present"], r["invalid_count"], r["saved"]), (3, 2, 1, 1, False))
+        self.assertEqual(len(a.blacklist()), 1)
+        r = a.blacklist_import("77 78 79 xx")
+        self.assertEqual((r["added"], r["present"], r["removed"], r["total"], r["saved"]), (2, 1, 0, 3, True))
+        got = {b["rig_id"]: b["reasons"] for b in a.blacklist()}
+        self.assertEqual(got, {"77": "manual", "78": "import", "79": "import"})
+        r = a.blacklist_import("80")                               # merge: the others stay
+        self.assertEqual(r["total"], 4)
+        self.assertEqual(len(a.blacklist()), 4)
+
+    def test_import_of_a_rig_taken_off_puts_it_back(self):
+        a = fresh()
+        a.blacklist_set("77", "Otro rig", True)
+        a.blacklist_set("77", on=False)
+        a.blacklist_import("77")
+        self.assertEqual([b["rig_id"] for b in a.blacklist()], ["77"])
+
+    def test_replace_takes_off_what_is_not_in_the_list_and_keeps_it_off(self):
+        a = fresh()
+        for rig in ("1", "2", "3"):
+            a.blacklist_set(rig, None, True)
+        r = a.blacklist_import("3 4", replace=True, dry_run=True)
+        self.assertEqual((r["added"], r["present"], r["removed"], r["total"]), (1, 1, 2, 2))
+        self.assertEqual(len(a.blacklist()), 3)
+        a.blacklist_import("3 4", replace=True)
+        self.assertEqual(sorted(b["rig_id"] for b in a.blacklist()), ["3", "4"])
+        # taken off by the replace: an old sad rental of rig 1 does not bring it back
+        with a.db() as conn:
+            a._blacklist_put(conn, "1", "Rig uno", "sad", "1000009", 50.0, NOW - 3600)
+        self.assertEqual(sorted(b["rig_id"] for b in a.blacklist()), ["3", "4"])
+
+    def test_import_needs_a_valid_id(self):
+        with self.assertRaises(ValueError):
+            fresh().blacklist_import("foo, bar")
+
+
 if __name__ == "__main__":
     unittest.main()
