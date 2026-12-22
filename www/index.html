@@ -1598,7 +1598,8 @@ function blackWhy(b){
 function blExportText(){
   const BL=(hist&&hist.blacklist)||[];
   const head='# MRR Command Center · '+T('lista negra')+' · '+(BL.length===1?T('{n} rig', {n:BL.length}):T('{n} rigs', {n:BL.length}))+' · '+new Date().toISOString().slice(0,10);
-  return [head].concat(BL.map(b=>b.rig_id+'  # '+String(unent(b.rig_name||'')).replace(/[\r\n#]+/g,' ').trim()+(blackWhy(b)?' · '+blackWhy(b):''))).join('\n')+'\n';
+  return [head].concat(BL.map(b=>{ const note=[String(unent(b.rig_name||'')).replace(/[\r\n#]+/g,' ').trim(), blackWhy(b)].filter(Boolean).join(' · ');
+    return b.rig_id+(note?'  # '+note:''); })).join('\n')+'\n';
 }
 function blCopy(t){ const ok=()=>toast(T('Copiado'));
   const fallback=()=>{ const ta=document.createElement('textarea'); ta.value=t; ta.className='nomask'; ta.style.cssText='position:fixed;opacity:0';
