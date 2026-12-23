@@ -296,7 +296,7 @@ class Refusals(unittest.TestCase):
         api = mock.MagicMock()
         api.call.return_value = rig(7, 2400)
         api.balance.return_value = (1.0, 0)
-        c = dict(mrr_bot.load_config(), currency="BTC", fee_rate=0.03, max_hours=48, profile_id=1)
+        c = dict(mrr_bot.DEFAULTS, read_only=False, currency="BTC", fee_rate=0.03, max_hours=48, profile_id=1)
         with mock.patch.object(dashboard, "mrr_api", return_value=api), mock.patch.object(dashboard, "cfg", return_value=c):
             api.rent.side_effect = mrr_bot.MRRError("MRR error on PUT /rental", http=200,
                                                     data={"message": "This rig is presently unavailable"})
