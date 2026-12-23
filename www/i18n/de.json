@@ -265,7 +265,6 @@
  "Máximo por alquiler (": "Max. pro Miete (",
  ", con fee)": ", inkl. Gebühr)",
  "Alquileres automáticos a la vez": "Gleichzeitige automatische Mieten",
- "Mira el mercado ahora y enseña qué alquilaría con estos filtros (guarda primero). Nunca alquila.": "Prüft den Markt jetzt und zeigt, was es mit diesen Filtern mieten würde (vorher speichern). Mietet nie.",
  "Simular ahora": "Jetzt simulieren",
  "Historial del bot": "Bot-Verlauf",
  "Logs": "Logs",
@@ -1109,5 +1108,16 @@
  "Lista negra: {a} añadidos, {r} quitados, {t} en total": "Schwarze Liste: {a} hinzugefügt, {r} entfernt, {t} insgesamt",
  "reemplazar la lista entera necesita confirmación": "die ganze Liste zu ersetzen braucht eine Bestätigung",
  "demasiados rigs en la lista (máximo {MAX_IMPORT})": "zu viele Rigs in der Liste (höchstens {MAX_IMPORT})",
- "no hay ningún ID de rig válido en la lista": "die Liste enthält keine gültige Rig-ID"
+ "no hay ningún ID de rig válido en la lista": "die Liste enthält keine gültige Rig-ID",
+ "Los cambios se guardan solos al salir de cada campo; este botón guarda ya.": "Änderungen speichern sich selbst, sobald du ein Feld verlässt; dieser Knopf speichert sofort.",
+ "Mira el mercado ahora y enseña qué alquilaría con lo que hay en el formulario, aunque no esté guardado. Nunca alquila.": "Schaut jetzt auf den Markt und zeigt, was mit den Werten im Formular gemietet würde, auch ungespeichert. Mietet nie.",
+ "Cambios sin guardar…": "Ungespeicherte Änderungen…",
+ "con los valores del formulario": "mit den Werten aus dem Formular",
+ "MRR lo rechazó (no se alquiló, sigue con el siguiente)": "MRR hat abgelehnt (nichts gemietet, weiter mit dem nächsten)",
+ "No guardado: {why}": "Nicht gespeichert: {why}",
+ "fuera de rango": "außerhalb des Bereichs",
+ "Revisa el campo marcado en rojo": "Prüfe das rot markierte Feld",
+ "Guardando…": "Speichern…",
+ "Guardado ✓": "Gespeichert ✓",
+ "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Ungespeicherte Änderungen: sie werden simuliert, aber erst gespeichert, wenn du Speichern drückst"
 }

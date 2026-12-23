@@ -265,7 +265,6 @@
  "Máximo por alquiler (": "Maximum par location (",
  ", con fee)": ", frais inclus)",
  "Alquileres automáticos a la vez": "Locations automatiques simultanées",
- "Mira el mercado ahora y enseña qué alquilaría con estos filtros (guarda primero). Nunca alquila.": "Consulte le marché maintenant et montre ce qu'il louerait avec ces filtres (enregistrez d'abord). Ne loue jamais.",
  "Simular ahora": "Simuler maintenant",
  "Historial del bot": "Historique du bot",
  "Logs": "Logs",
@@ -1109,5 +1108,16 @@
  "Lista negra: {a} añadidos, {r} quitados, {t} en total": "Liste noire : {a} ajoutés, {r} retirés, {t} au total",
  "reemplazar la lista entera necesita confirmación": "remplacer toute la liste demande une confirmation",
  "demasiados rigs en la lista (máximo {MAX_IMPORT})": "trop de rigs dans la liste (maximum {MAX_IMPORT})",
- "no hay ningún ID de rig válido en la lista": "il n’y a aucun ID de rig valide dans la liste"
+ "no hay ningún ID de rig válido en la lista": "il n’y a aucun ID de rig valide dans la liste",
+ "Los cambios se guardan solos al salir de cada campo; este botón guarda ya.": "Les modifications s'enregistrent seules quand vous quittez chaque champ ; ce bouton enregistre tout de suite.",
+ "Mira el mercado ahora y enseña qué alquilaría con lo que hay en el formulario, aunque no esté guardado. Nunca alquila.": "Regarde le marché maintenant et montre ce qu'il louerait avec ce qui est dans le formulaire, même non enregistré. Ne loue jamais.",
+ "Cambios sin guardar…": "Modifications non enregistrées…",
+ "con los valores del formulario": "avec les valeurs du formulaire",
+ "MRR lo rechazó (no se alquiló, sigue con el siguiente)": "MRR l'a refusé (rien loué, on passe au suivant)",
+ "No guardado: {why}": "Non enregistré : {why}",
+ "fuera de rango": "hors limites",
+ "Revisa el campo marcado en rojo": "Vérifiez le champ marqué en rouge",
+ "Guardando…": "Enregistrement…",
+ "Guardado ✓": "Enregistré ✓",
+ "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Modifications non enregistrées : elles sont simulées, pas enregistrées tant que vous n'appuyez pas sur Enregistrer"
 }

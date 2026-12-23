@@ -265,7 +265,6 @@
  "Máximo por alquiler (": "Max. per rental (",
  ", con fee)": ", with fee)",
  "Alquileres automáticos a la vez": "Automatic rentals at the same time",
- "Mira el mercado ahora y enseña qué alquilaría con estos filtros (guarda primero). Nunca alquila.": "Checks the market now and shows what it would rent with these filters (save first). It never rents.",
  "Simular ahora": "Simulate now",
  "Historial del bot": "Bot history",
  "Logs": "Logs",
@@ -1109,5 +1108,16 @@
  "Lista negra: {a} añadidos, {r} quitados, {t} en total": "Blacklist: {a} added, {r} taken off, {t} in total",
  "reemplazar la lista entera necesita confirmación": "replacing the whole list needs a confirmation",
  "demasiados rigs en la lista (máximo {MAX_IMPORT})": "too many rigs in the list (at most {MAX_IMPORT})",
- "no hay ningún ID de rig válido en la lista": "there is no valid rig ID in the list"
+ "no hay ningún ID de rig válido en la lista": "there is no valid rig ID in the list",
+ "Los cambios se guardan solos al salir de cada campo; este botón guarda ya.": "Changes save themselves when you leave each field; this button saves right now.",
+ "Mira el mercado ahora y enseña qué alquilaría con lo que hay en el formulario, aunque no esté guardado. Nunca alquila.": "Looks at the market now and shows what it would rent with what is in the form, even if not saved. Never rents.",
+ "Cambios sin guardar…": "Unsaved changes…",
+ "con los valores del formulario": "with the form's values",
+ "MRR lo rechazó (no se alquiló, sigue con el siguiente)": "MRR refused it (nothing rented, on to the next one)",
+ "No guardado: {why}": "Not saved: {why}",
+ "fuera de rango": "out of range",
+ "Revisa el campo marcado en rojo": "Check the field marked in red",
+ "Guardando…": "Saving…",
+ "Guardado ✓": "Saved ✓",
+ "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Unsaved changes: they are simulated, not saved until you press Save"
 }

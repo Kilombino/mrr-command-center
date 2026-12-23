@@ -1074,6 +1074,11 @@ class PrecheckError(RuntimeError):
     """A rent refused before anything was sent to MRR (nothing rented, nothing spent)."""
 
 
+class RentRefused(RuntimeError):
+    """MRR answered the rent with a clear refusal of its own (the rig is rented by someone else,
+    the price, the balance...): nothing was rented, nothing spent."""
+
+
 def manual_rent(rig_id, hours, max_cost=None, source="manual"):
     """Rent one rig for the given hours: when the user presses Rent and confirms, or (1.6.5)
     an automatic rental inside the user's limits (source="auto", max_cost in the coin).
@@ -1109,7 +1114,13 @@ def manual_rent(rig_id, hours, max_cost=None, source="manual"):
         raise PrecheckError(f"could not read the balance: {e}")
     if cost > confirmed:
         raise PrecheckError(f"insufficient confirmed balance: need {cost:.8f}, have {confirmed:.8f}")
-    res = api.rent(rig["id"], hours, c["profile_id"], c["currency"], rig["price"]["type"], float(p["price"]))
+    try:
+        res = api.rent(rig["id"], hours, c["profile_id"], c["currency"], rig["price"]["type"], float(p["price"]))
+    except mrr_bot.MRRError as e:
+        msg = mrr_bot.rent_refusal(e)
+        if msg:     # MRR said no in its own words ("This rig is presently unavailable"): nothing rented
+            raise RentRefused(f"MRR refused the rental: {msg}") from e
+        raise
     rid = res.get("id")
     worker = address = None
     note = ""
@@ -1613,6 +1624,22 @@ def edit_autorent(updates):
     return merged
 
 
+def autorent_form_settings(form):
+    """The saved automatic-rental settings with the form's values on top (validated, NOT saved),
+    for "Simulate now" with what is on screen. The switch, the mode and "confirm" are not taken
+    from the form: this only ever simulates."""
+    form = {k: v for k, v in (form or {}).items() if k not in ("enabled", "simulate", "confirm")}
+    try:
+        clean = autorent_mod.clean(form)
+    except ValueError as e:
+        raise RuntimeError(str(e))
+    with open(mrr_bot.CONFIG_PATH) as f:
+        raw = json.load(f)
+    ar = dict(raw.get("autorent") or {})
+    ar.update(clean)
+    return autorent_mod.settings({"autorent": ar})
+
+
 def autorent_view():
     v = AUTORENT[0].view()
     v.update(regions_seen=autorent_regions(), unit=cfg().get("unit_label") or "sats")
@@ -1650,7 +1677,7 @@ def telegram_view(c=None):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "mrr-dashboard/1.7.4"
+    server_version = "mrr-dashboard/1.7.5"
 
     def log_message(self, fmt, *args):
         # 1.6.6: args[0] is an HTTPStatus (not a str) when the server logs an error, e.g. a HEAD
@@ -1950,7 +1977,11 @@ class Handler(BaseHTTPRequestHandler):
                     if self.path == "/api/autorent":
                         edit_autorent(body)
                     elif self.path == "/api/autorent/simulate":
-                        return self._json(dict(ok=True, result=AUTORENT[0].check(force_simulate=True), **autorent_view()))
+                        # 1.7.5: with the values in the form (sent along, not saved); never rents
+                        form = body.get("settings") if isinstance(body, dict) else None
+                        res = AUTORENT[0].check(force_simulate=True,
+                                                settings=autorent_form_settings(form) if form else None)
+                        return self._json(dict(ok=True, result=res, **autorent_view()))
                     else:
                         return self._json({"error": "not found"}, 404)
                 except (RuntimeError, ValueError) as e:
@@ -2223,7 +2254,7 @@ def main():
             autorent_busy, lambda: alert_lists()[1], alert_ctx, lambda rid: rig_graph(rid, 24, 48, priority="normal"),
             lambda rid, hours, max_cost: manual_rent(rid, hours, max_cost=max_cost, source="auto"), autorent_notify,
             read_only=c_ro, switch_off=lambda why: write_config_key("autorent.enabled", False),
-            precheck_error=PrecheckError,
+            precheck_error=PrecheckError, refused_error=RentRefused,
             get_history=lambda: AUDIT[0].history()["history"] if AUDIT[0] else [])
         threading.Thread(target=AUTORENT[0].loop, kwargs={"wake": MARKET_FRESH}, daemon=True,
                          name="automatic rentals").start()
