@@ -133,6 +133,40 @@ def parse_mrr_time(s):
     return datetime.strptime(s.replace(" UTC", ""), "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
 
 
+class MRRError(RuntimeError):
+    """MRR answered, and its answer said no: `data` is what it sent back ({"message": ...} usually;
+    None when the body could not be read), `http` the status code."""
+
+    def __init__(self, text, data=None, http=None):
+        super().__init__(text)
+        self.data, self.http = data, http
+
+    def message(self):
+        d = self.data
+        if isinstance(d, dict):
+            d = d.get("message") or d.get("error")
+        return d if isinstance(d, str) else None
+
+
+# MRR refusals that mean "nothing was rented" (seen in its answers to PUT /rental). Anything else,
+# or no readable answer at all (timeout, connection error, 5xx), may hide a rental that exists.
+RENT_REFUSALS = ("presently unavailable", "not available", "no longer available", "unavailable",
+                 "already rented", "is rented", "insufficient", "not enough", "price", "minimum",
+                 "maximum", "api limit")
+
+
+def rent_refusal(err):
+    """The message of a CLEAR MRR refusal of a rent (MRR's own error body, nothing rented), or
+    None when the error is ambiguous and the rental may exist."""
+    if not isinstance(err, MRRError) or err.http is None or err.http >= 500:
+        return None
+    msg = err.message()
+    if not msg:
+        return None
+    low = msg.lower()
+    return msg if any(k in low for k in RENT_REFUSALS) else None
+
+
 class MRR:
     def __init__(self, cfg, state):
         self.key = cfg["api_key"]
@@ -192,9 +226,19 @@ class MRR:
             with urllib.request.urlopen(req, timeout=30) as r:
                 payload = json.load(r)
         except urllib.error.HTTPError as e:
-            raise RuntimeError(f"HTTP {e.code} on {method} {endpoint}: {e.read()[:300]!r}")
+            raw = e.read()[:2000]
+            data = None
+            if 400 <= e.code < 500:       # a 4xx may still carry MRR's own {"success": false, ...}
+                try:
+                    body = json.loads(raw)
+                    if isinstance(body, dict) and body.get("success") is False:
+                        data = body.get("data")
+                except ValueError:
+                    pass
+            raise MRRError(f"HTTP {e.code} on {method} {endpoint}: {raw[:300]!r}", data=data, http=e.code)
         if not payload.get("success"):
-            raise RuntimeError(f"MRR error on {method} {endpoint}: {json.dumps(payload.get('data'))[:400]}")
+            raise MRRError(f"MRR error on {method} {endpoint}: {json.dumps(payload.get('data'))[:400]}",
+                           data=payload.get("data"), http=200)
         return payload["data"]
 
     # read

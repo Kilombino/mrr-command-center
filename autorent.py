@@ -303,12 +303,13 @@ class AutoRent:
 
     def __init__(self, path, get_settings, get_market, get_busy, get_black, ctx, graph, rent, notify,
                  read_only=lambda: False, switch_off=None, precheck_error=(), log=None, clock=time.time,
-                 get_history=lambda: []):
+                 get_history=lambda: [], refused_error=()):
         self.path = path
         self.get_settings, self.get_market, self.get_busy, self.get_black = get_settings, get_market, get_busy, get_black
         self.ctx, self.graph, self.rent, self.notify = ctx, graph, rent, notify
         self.read_only, self.switch_off = read_only, switch_off or (lambda why: None)
         self.precheck_error = precheck_error
+        self.refused_error = refused_error  # MRR's own clear "no" to the rent: nothing rented
         self.get_history = get_history      # the dashboard's finished rentals, for re-rent on the fly
         self.log = log or (lambda m: print(f"[autorent] {m}", flush=True))
         self.now = clock
@@ -360,12 +361,15 @@ class AutoRent:
             self._save()
 
     # --- one pass
-    def check(self, force_simulate=False):
+    def check(self, force_simulate=False, settings=None):
         """Look at the market once. Rents only with the switch on, simulate off and the limits
-        set; `force_simulate` (the "Simulate now" button) never rents."""
-        s = self.get_settings()
+        set; `force_simulate` (the "Simulate now" button) never rents. `settings` (1.7.5: the
+        values in the form, not saved yet) is only taken together with force_simulate."""
+        if settings is not None and not force_simulate:
+            raise ValueError("unsaved settings can only be simulated")
+        s = dict(settings) if settings is not None else self.get_settings()
         now = self.now()
-        real = s["enabled"] and not s["simulate"] and not force_simulate
+        real = bool(s["enabled"] and not s["simulate"] and not force_simulate)
         if not s["enabled"] and not force_simulate:
             return {"skipped": "apagado"}
         if self.read_only():
@@ -399,6 +403,8 @@ class AutoRent:
                              if k in ("id", "name", "region", "th", "rpi", "price", "hour_fee", "hours", "cost",
                                       "perf30", "perf24", "last24", "proven")} for i in ev["plan"]],
                    "discarded": ev["skipped"][:25], "rented": []}
+        if settings is not None:
+            summary["form"] = True      # simulated with the form's values, not the saved ones
         unit = c.get("unit") or "sats"
         for i in ev["plan"]:
             base = {"at": int(now), "mode": mode, "rig": i["id"], "name": i["name"][:80], "th": round(i["th"], 3),
@@ -417,6 +423,12 @@ class AutoRent:
                 # refused before anything was sent to MRR (price went up, balance): nothing spent
                 self._entry(dict(base, ok=False, counted=False, error=str(e)[:200]))
                 self.log(f"rig {i['id']} not rented: {e}")
+                continue
+            except self.refused_error as e:
+                # MRR answered the rent with a clear refusal ("This rig is presently unavailable":
+                # someone else took it): nothing rented, nothing spent; on to the next rig
+                self._entry(dict(base, ok=False, counted=False, refused=True, error=str(e)[:200]))
+                self.log(f"rig {i['id']} refused by MRR: {e}")
                 continue
             except Exception as e:      # noqa: BLE001 - the rent may or may not exist: stop here
                 self._entry(dict(base, ok=False, counted=True, error=str(e)[:200]))

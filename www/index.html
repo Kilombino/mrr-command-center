@@ -272,6 +272,15 @@ body.hide .hidemark{display:inline-block!important}
 .armode{display:inline-flex;gap:14px;font-size:13px}.armode label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}.armode input{width:auto;margin:0}
 .ar-real{color:var(--bad);font-weight:700}.ar-simtag{color:var(--warn);font-weight:700}
 #ar-res table,#ar-log table{font-size:12.5px}
+/* 1.7.5: big Save / Simulate now, always at hand while editing the filters (sticks to the bottom) */
+.ar-actions{position:sticky;bottom:0;z-index:3;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:14px -8px 0;padding:10px 8px;
+  background:linear-gradient(180deg,rgba(10,14,24,.92),rgba(8,11,20,.98));border-top:1px solid var(--line2);backdrop-filter:blur(6px)}
+.ar-actions button.big{min-height:46px;min-width:150px;padding:10px 22px;font-size:14.5px;letter-spacing:1.5px}
+.ar-actions .ar-state{font:600 13px var(--ui);letter-spacing:.3px}
+.ar-actions .ar-state.dirty{color:var(--warn)}.ar-actions .ar-state.saved{color:var(--ok)}.ar-actions .ar-state.err{color:var(--bad)}
+.ar-actions #ar-sum{flex-basis:100%;font-size:12px}
+#ar-card input[aria-invalid=true]{border-color:var(--bad);box-shadow:0 0 8px rgba(255,59,92,.4)}
+@media(max-width:600px){.ar-actions button.big{flex:1 1 140px;min-width:0}}
 #ar-res td.rig small,#ar-log td.rig small{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
 #dlg.big .mono{word-break:break-all}
 #pyb-where .mono,.p2hbox .line .mono{word-break:break-all}
@@ -718,10 +727,11 @@ body.nobot .bot-ui{display:none!important}
       <label>Alquileres automáticos a la vez<input id="ar-max_concurrent" type="number" min="1" max="1000" step="1"></label>
       <label>Mirar cada (minutos)<input id="ar-interval_min" type="number" min="1" max="1440" step="1"></label>
     </div>
-    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
-      <button class="small" id="ar-save">Guardar</button>
-      <button class="small" id="ar-simnow" title="Mira el mercado ahora y enseña qué alquilaría con estos filtros (guarda primero). Nunca alquila.">Simular ahora</button>
-      <span class="muted" style="font-size:12px" id="ar-sum"></span>
+    <div class="ar-actions">
+      <button class="big primary" id="ar-save" title="Los cambios se guardan solos al salir de cada campo; este botón guarda ya.">Guardar</button>
+      <button class="big" id="ar-simnow" title="Mira el mercado ahora y enseña qué alquilaría con lo que hay en el formulario, aunque no esté guardado. Nunca alquila.">Simular ahora</button>
+      <span class="ar-state" id="ar-state" role="status" aria-live="polite"></span>
+      <span class="muted" id="ar-sum"></span>
     </div>
     <div id="ar-res" style="margin-top:10px"></div>
     <div id="ar-log" style="margin-top:10px"></div>
@@ -1353,7 +1363,29 @@ try{ if(localStorage.getItem(HIDE_KEY)==='1') setHide(true, false); }catch(e){}
 // ---------------------------------------------------------------- 1.6.5: automatic rentals
 let AR=null;
 const AR_NUM=['price_max','price_min','rpi_min','hour_max','th_min','th_max','last24_min_pct','perf24_min_pct','perf30_min_pct','hours_min','hours_max','daily_budget','max_per_rental','max_concurrent','interval_min','rerent_min_pct'];
-AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e) e.addEventListener('input',()=>e.dataset.dirty='1'); });
+// 1.7.5: field changes save themselves (no need to press Guardar). A number saves when you leave
+// the field (or press Enter); while typing it waits, so a half-typed value ("9" on the way to "95")
+// never reaches a panel that is renting for real; with renting off or simulating it also saves
+// after a pause in typing. Turning on real renting still goes through the switch and its warning.
+let AR_GEN=0, AR_SAVING=false, AR_AGAIN=false, AR_TIMER=null;
+// pressing "Simular ahora" leaves the field you were typing in: that must not save it (the point
+// is to try values before they apply), so they stay "unsaved" until Guardar or the next change
+let AR_SIM_HOLD=false;
+function arState(kind, text){ const el=$('#ar-state'); if(!el) return; el.className='ar-state'+(kind?' '+kind:''); el.textContent=text||''; }
+function arIsReal(){ const s=AR&&AR.settings; return !!(s&&s.enabled&&!s.simulate); }
+function arDirty(){ AR_GEN++; arState('dirty', T('Cambios sin guardar…')); }
+function arSchedule(ms){ clearTimeout(AR_TIMER); AR_TIMER=setTimeout(()=>arSave(null, true), ms); }
+function arInvalid(){
+  document.querySelectorAll('#ar-card input[aria-invalid]').forEach(e=>e.removeAttribute('aria-invalid'));
+  for(const k of AR_NUM){ const e=$('#ar-'+k); if(e&&e.validity&&!e.validity.valid){ e.setAttribute('aria-invalid','true'); return e; } }
+  return null;
+}
+function arMarkErr(msg){ const m=/^([a-z0-9_]+):/.exec(msg||''); const e=m&&$('#ar-'+m[1]); if(e) e.setAttribute('aria-invalid','true'); }
+AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(!e) return;
+  e.addEventListener('input',()=>{ e.dataset.dirty='1'; arDirty(); if(!arIsReal()) arSchedule(1500); else clearTimeout(AR_TIMER); });
+  e.addEventListener('change',()=>{ e.dataset.dirty='1'; arDirty(); if(!AR_SIM_HOLD) arSchedule(250); });
+  e.addEventListener('keydown',ev=>{ if(ev.key==='Enter'){ ev.preventDefault(); arSchedule(0); } }); });
+['#ar-allow_new','#ar-rerent_enabled'].forEach(id=>$(id).addEventListener('change',()=>{ arDirty(); arSchedule(250); }));
 const arN=x=>x==null?'–':Math.round(x).toLocaleString();
 function arFill(v){
   AR=v; if(!v||!v.enabled){ $('#ar-card').style.display='none'; return; }
@@ -1363,10 +1395,10 @@ function arFill(v){
   $('#ar-sw').className='switch'+(on?' on':''); $('#ar-label').innerHTML=T('alquiler automático:')+' '+(!on?T('apagado'):real?'<span class="ar-real">'+T('ALQUILANDO DE VERDAD')+'</span>':'<span class="ar-simtag">'+T('simulando')+'</span>');
   $(s.simulate?'#ar-sim':'#ar-real').checked=true;
   AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e&&!e.dataset.dirty) e.value=(k==='max_concurrent'||k==='interval_min'||k==='rerent_min_pct')?s[k]:(s[k]?s[k]:''); });
-  $('#ar-allow_new').checked=!!s.allow_new; $('#ar-rerent_enabled').checked=!!s.rerent_enabled;
+  if(!AR_GEN_PENDING()){ $('#ar-allow_new').checked=!!s.allow_new; $('#ar-rerent_enabled').checked=!!s.rerent_enabled; }
   const regs=[...new Set([...(v.regions_seen||[]), ...(s.regions||[])])].sort();
   const box=$('#ar-regions'); if(!box.dataset.dirty) box.innerHTML=regs.length?regs.map(r=>`<label><input type="checkbox" value="${esc(r)}" ${(s.regions||[]).includes(r)?'checked':''}> ${flag(r)}</label>`).join(''):'<span class="muted">'+T('(abre el mercado para ver las regiones)')+'</span>';
-  box.onchange=()=>box.dataset.dirty='1';
+  box.onchange=()=>{ box.dataset.dirty='1'; arDirty(); arSchedule(250); };
   $('#ar-info').textContent=(!on?T('apagado'):real?T('DE VERDAD'):T('simulando'))+' · '+T('hoy {spent} de {budget} {unit}', {spent:arN(v.spent_24h), budget:arN(s.daily_budget), unit:u})+' · '+T('{n} en marcha', {n:v.running})+(v.ready?' · ⚠ '+tsrv(v.ready):'');
   $('#ar-sum').textContent=v.ready?T('Para alquilar de verdad: {why}', {why:tsrv(v.ready)}):T('Límites listos.');
   arRes(v.last, u); arLog(v.log||[], u);
@@ -1375,7 +1407,7 @@ function arRes(l, u){
   const el=$('#ar-res'); if(!l){ el.innerHTML='<div class="muted" style="font-size:12.5px">'+T('Aún no ha mirado el mercado. Pulsa «Simular ahora».')+'</div>'; return; }
   const when=new Date(l.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
   const why={}; (l.discarded||[]).forEach(x=>{ const k=tsrv(x.why); why[k]=(why[k]||0)+1; });
-  const head=`<div style="font-size:13px;margin-bottom:6px"><b>${l.mode==='real'?T('Última pasada'):T('Simulación')} (${when})</b>: ${l.plan.length?(l.mode==='real'?T('alquilaría/alquiló {n} rig(s)', {n:l.plan.length}):T('alquilaría {n} rig(s)', {n:l.plan.length})):T('nada dentro de tus rangos')} · ${T('{n} dentro de los filtros', {n:l.candidates})} · ${T('huecos {n}', {n:l.slots})}${l.left!=null?' · '+T('quedan {left} {unit} de presupuesto', {left:arN(l.left), unit:esc(u)}):''}${l.error?' · <span class="bad">'+esc(tsrv(l.error))+'</span>':''}</div>`
+  const head=`<div style="font-size:13px;margin-bottom:6px"><b>${l.mode==='real'?T('Última pasada'):T('Simulación')} (${when})</b>${l.form?' <span class="muted">('+T('con los valores del formulario')+')</span>':''}: ${l.plan.length?(l.mode==='real'?T('alquilaría/alquiló {n} rig(s)', {n:l.plan.length}):T('alquilaría {n} rig(s)', {n:l.plan.length})):T('nada dentro de tus rangos')} · ${T('{n} dentro de los filtros', {n:l.candidates})} · ${T('huecos {n}', {n:l.slots})}${l.left!=null?' · '+T('quedan {left} {unit} de presupuesto', {left:arN(l.left), unit:esc(u)}):''}${l.error?' · <span class="bad">'+esc(tsrv(l.error))+'</span>':''}</div>`
     + (Object.keys(why).length?`<div class="muted" style="font-size:12px;margin-bottom:6px">${T('Descartados:')} ${Object.entries(why).map(([k,n])=>esc(k)+(n>1?' ×'+n:'')).join(' · ')}</div>`:'');
   el.innerHTML=head+(l.plan.length?`<div class="scroll"><table><thead><tr><th>Rig</th><th>${T('Región')}</th><th>Hashrate</th><th>RPI</th><th>${esc(u)}/${T('TH/día')}</th><th>${esc(u)}/h (fee)</th><th>${T('Horas')}</th><th>${T('Coste')}</th><th>Perf 30 min</th><th>Perf 24 h</th></tr></thead><tbody>${
     l.plan.map(i=>`<tr><td class="rig"><a href="https://www.miningrigrentals.com/rigs/${esc(i.id)}" target="_blank" rel="noopener">${esc(i.id)}</a><small>${esc(i.name)}</small>${i.proven!=null?`<small title="${esc(T('re-alquilar al vuelo'))}">↻ ${T('su último alquiler dio el {pct} %', {pct:Math.round(i.proven)})}</small>`:''}</td><td>${flag(i.region)}</td><td>${fmtTh(i.th)}</td><td>${i.rpi==null?T('nuevo'):Math.round(i.rpi)}</td><td class="mono">${arN(i.price)}</td><td class="mono">${arN(i.hour_fee)}</td><td>${i.hours} h</td><td class="mono"><b>${arN(i.cost)}</b></td><td>${i.perf30!=null?Math.round(i.perf30)+'%':'–'}</td><td>${i.perf24!=null?Math.round(i.perf24)+'%':'–'}</td></tr>`).join('')}</tbody></table></div>`:'');
@@ -1385,7 +1417,7 @@ function arLog(log, u){
   // folded by default (19 Dec 2026), and it stays as the user left it across refreshes
   const open=localStorage.getItem('mrrcc.arlog')==='1';
   el.innerHTML=`<details id="ar-log-d"${open?' open':''}><summary class="ar-sub" style="cursor:pointer">${T('Registro de alquileres automáticos')} <span class="muted">(${log.length})</span></summary><div class="scroll"><table><thead><tr><th>${T('Cuándo')}</th><th>${T('Modo')}</th><th>Rig</th><th>Hashrate</th><th>${T('Horas')}</th><th>${esc(u)}/${T('TH/día')}</th><th>${T('Coste')}</th><th>${T('Resultado')}</th></tr></thead><tbody>${
-    log.slice(0,30).map(e=>`<tr><td class="mono">${new Date(e.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${e.mode==='real'?'<span class="ar-real">'+T('real')+'</span>':'<span class="ar-simtag">'+T('simulado')+'</span>'}</td><td class="rig">${esc(e.rig)}<small>${esc(e.name)}</small>${e.proven!=null?`<small>↻ ${T('su último alquiler dio el {pct} %', {pct:Math.round(e.proven)})}</small>`:''}</td><td>${fmtTh(e.th||0)}</td><td>${e.hours} h</td><td class="mono">${arN(e.price)}</td><td class="mono">${arN(e.cost)}</td><td>${e.mode!=='real'?'<span class="muted">'+T('lo habría alquilado')+'</span>':e.ok?'<span class="ok">'+T('alquiler {id}', {id:esc(e.rental||'')})+'</span>':'<span class="bad">'+esc(tsrv(e.error||'error'))+'</span>'}</td></tr>`).join('')}</tbody></table></div></details>`;
+    log.slice(0,30).map(e=>`<tr><td class="mono">${new Date(e.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${e.mode==='real'?'<span class="ar-real">'+T('real')+'</span>':'<span class="ar-simtag">'+T('simulado')+'</span>'}</td><td class="rig">${esc(e.rig)}<small>${esc(e.name)}</small>${e.proven!=null?`<small>↻ ${T('su último alquiler dio el {pct} %', {pct:Math.round(e.proven)})}</small>`:''}</td><td>${fmtTh(e.th||0)}</td><td>${e.hours} h</td><td class="mono">${arN(e.price)}</td><td class="mono">${arN(e.cost)}</td><td>${e.mode!=='real'?'<span class="muted">'+T('lo habría alquilado')+'</span>':e.ok?'<span class="ok">'+T('alquiler {id}', {id:esc(e.rental||'')})+'</span>':e.refused?'<span class="warn" title="'+esc(tsrv(e.error||''))+'">'+T('MRR lo rechazó (no se alquiló, sigue con el siguiente)')+'</span>':'<span class="bad">'+esc(tsrv(e.error||'error'))+'</span>'}</td></tr>`).join('')}</tbody></table></div></details>`;
   $('#ar-log-d').ontoggle=ev=>localStorage.setItem('mrrcc.arlog', ev.target.open?'1':'0');
 }
 function arBody(){ const b={}; AR_NUM.forEach(k=>{ const e=$('#ar-'+k); if(e) b[k]=e.value===''?0:e.value; });
@@ -1401,19 +1433,40 @@ async function arConfirmReal(b){
     <p class="fine">${T('Cada alquiler te llega por Telegram/Nostr. Puedes apagarlo cuando quieras con el interruptor. Si algo falla después de mandar un alquiler a MRR, se apaga solo.')}</p>`,
     {big:true, yes:T('Sí, alquilar de verdad'), no:T('No, seguir simulando')});
 }
-async function arSave(extra){
+let AR_SAVED_GEN=0;
+function AR_GEN_PENDING(){ return AR_GEN!==AR_SAVED_GEN; }
+async function arSave(extra, auto){
+  clearTimeout(AR_TIMER);
+  if(AR_SAVING){ AR_AGAIN=true; return; }       // one save at a time; the newest values go next
+  const bad=arInvalid();
+  if(bad){ arState('err', T('No guardado: {why}', {why:(bad.closest('label')||{}).textContent.trim()+' — '+(bad.validationMessage||T('fuera de rango'))})); if(!auto) toast(T('Revisa el campo marcado en rojo'),true); return; }
   const b=Object.assign(arBody(), extra||{});
   const s=AR&&AR.settings||{}, willOn=b.enabled!==undefined?b.enabled:s.enabled, willSim=b.simulate!==undefined?b.simulate:s.simulate;
+  // the big warning before anything starts renting for real: never skipped, also not by a field
+  // that saves itself (the server refuses that change without "confirm" anyway)
   if(willOn && !willSim && !(s.enabled && !s.simulate)){ if(!await arConfirmReal(b)){ arFill(AR); return; } b.confirm=true; }
-  try{ const v=await api('/api/autorent', b); arClean(); arFill(Object.assign({enabled:true},v)); toast(extra&&extra.enabled!==undefined?(extra.enabled?(willSim?T('Alquiler automático encendido (simulando)'):T('Alquiler automático encendido (DE VERDAD)')):T('Alquiler automático apagado')):T('Alquiler automático: guardado')); }
-  catch(e){ toast(e.message,true); loadAutorent(); }
+  const gen=AR_GEN; AR_SAVING=true; arState('', T('Guardando…'));
+  try{ const v=await api('/api/autorent', b);
+    if(gen===AR_GEN){ arClean(); AR_SAVED_GEN=gen; }      // edits made while saving stay on screen and save next
+    arFill(Object.assign({enabled:true},v));
+    if(gen===AR_GEN) arState('saved', T('Guardado ✓')); else AR_AGAIN=true;
+    if(!auto) toast(extra&&extra.enabled!==undefined?(extra.enabled?(willSim?T('Alquiler automático encendido (simulando)'):T('Alquiler automático encendido (DE VERDAD)')):T('Alquiler automático apagado')):T('Alquiler automático: guardado')); }
+  catch(e){ arState('err', T('No guardado: {why}', {why:e.message})); arMarkErr(e.message); if(!auto) toast(e.message,true); if(extra) loadAutorent(); }
+  finally{ AR_SAVING=false; if(AR_AGAIN){ AR_AGAIN=false; arSchedule(300); } }
 }
 $('#ar-save').onclick=()=>arSave();
 $('#ar-sw').onclick=()=>arSave({enabled:!(AR&&AR.settings&&AR.settings.enabled)});
 $('#ar-sim').onchange=()=>arSave({simulate:true});
 $('#ar-real').onchange=()=>arSave({simulate:false});
-$('#ar-simnow').onclick=async()=>{ $('#ar-res').innerHTML='<div class="muted">'+T('mirando el mercado…')+'</div>';
-  try{ const v=await api('/api/autorent/simulate',{}); arFill(Object.assign({enabled:true},v)); const r=v.result||{};
+$('#ar-simnow').addEventListener('pointerdown',()=>{ AR_SIM_HOLD=true; });
+['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>setTimeout(()=>{ AR_SIM_HOLD=false; }, 0)));
+$('#ar-simnow').onclick=async()=>{
+  if(AR_GEN_PENDING()) arState('dirty', T('Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar'));
+  const bad=arInvalid(); if(bad){ toast(T('Revisa el campo marcado en rojo'),true); return; }
+  $('#ar-res').innerHTML='<div class="muted">'+T('mirando el mercado…')+'</div>';
+  // 1.7.5: simulates what is in the form now, saved or not (the server never rents from here)
+  const form=arBody(); delete form.enabled; delete form.simulate;
+  try{ const v=await api('/api/autorent/simulate',{settings:form}); arFill(Object.assign({enabled:true},v)); const r=v.result||{};
     toast(r.skipped?T('No mira: {why}', {why:tsrv(r.skipped)}):((r.plan||[]).length?T('Alquilaría {n} rig(s) (simulación)', {n:r.plan.length}):T('Nada dentro de tus rangos ahora'))); }catch(e){ toast(e.message,true); loadAutorent(); } };
 async function loadAutorent(){ try{ arFill(await api('/api/autorent')); }catch(e){ /* read-only or off */ } }
 

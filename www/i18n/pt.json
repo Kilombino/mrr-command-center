@@ -276,7 +276,6 @@
  "Máximo por alquiler (": "Máximo por aluguel (",
  ", con fee)": ", com taxa)",
  "Alquileres automáticos a la vez": "Aluguéis automáticos simultâneos",
- "Mira el mercado ahora y enseña qué alquilaría con estos filtros (guarda primero). Nunca alquila.": "Olha o mercado agora e mostra o que alugaria com estes filtros (salve antes). Nunca aluga.",
  "Simular ahora": "Simular agora",
  "Historial del bot": "Histórico do bot",
  "Logs": "Logs",
@@ -1187,5 +1186,16 @@
  "Lista negra: {a} añadidos, {r} quitados, {t} en total": "Lista negra: {a} adicionados, {r} removidos, {t} no total",
  "reemplazar la lista entera necesita confirmación": "substituir a lista inteira precisa de confirmação",
  "demasiados rigs en la lista (máximo {MAX_IMPORT})": "rigs demais na lista (máximo {MAX_IMPORT})",
- "no hay ningún ID de rig válido en la lista": "não há nenhum ID de rig válido na lista"
+ "no hay ningún ID de rig válido en la lista": "não há nenhum ID de rig válido na lista",
+ "Los cambios se guardan solos al salir de cada campo; este botón guarda ya.": "As alterações guardam-se sozinhas ao sair de cada campo; este botão guarda já.",
+ "Mira el mercado ahora y enseña qué alquilaría con lo que hay en el formulario, aunque no esté guardado. Nunca alquila.": "Olha para o mercado agora e mostra o que alugaria com o que está no formulário, mesmo sem guardar. Nunca aluga.",
+ "Cambios sin guardar…": "Alterações por guardar…",
+ "con los valores del formulario": "com os valores do formulário",
+ "MRR lo rechazó (no se alquiló, sigue con el siguiente)": "O MRR recusou (nada alugado, segue para o seguinte)",
+ "No guardado: {why}": "Não guardado: {why}",
+ "fuera de rango": "fora do intervalo",
+ "Revisa el campo marcado en rojo": "Revê o campo marcado a vermelho",
+ "Guardando…": "A guardar…",
+ "Guardado ✓": "Guardado ✓",
+ "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Alterações por guardar: são simuladas, não se guardam até carregares em Guardar"
 }

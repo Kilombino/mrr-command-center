@@ -129,7 +129,7 @@ class Runner(unittest.TestCase):
                                  lambda: set(self.mrr_busy), lambda: [], lambda: CTX, None,
                                  lambda *a: self.rent_fn(*a), self.notices.append, read_only=lambda: self.ro,
                                  switch_off=self.offs.append, precheck_error=dashboard.PrecheckError,
-                                 log=lambda m: None, clock=lambda: self.t[0])
+                                 refused_error=dashboard.RentRefused, log=lambda m: None, clock=lambda: self.t[0])
 
     def test_off_by_default_and_simulate_never_rents(self):
         self.s = S()                                              # defaults: off, simulate
@@ -220,6 +220,93 @@ class Runner(unittest.TestCase):
         self.assertGreater(a.spent_24h(), 0)                      # counted: it may exist
         self.assertEqual(sum(1 for e in a.state["log"] if e.get("error") == "read timed out"), 1, "stops at the first")
 
+    def test_clear_mrr_refusal_skips_the_rig_and_goes_on(self):
+        # 23 Dec 2026: PUT /rental -> {"message": "This rig is presently unavailable"} (someone else
+        # took the rig) switched the automatic rentals off; nothing had been rented
+        def rent(rid, hours, max_cost):
+            if rid == "1":
+                raise dashboard.RentRefused("MRR refused the rental: This rig is presently unavailable")
+            return self.ok_rent(rid, hours, max_cost)
+        self.rent_fn = rent
+        a = self.make()
+        r = a.check()
+        self.assertEqual(r["rented"], ["2"])                     # on to the next rig
+        self.assertNotIn("error", r)
+        self.assertEqual(self.offs, [])                           # still on
+        bad = [e for e in a.state["log"] if e["rig"] == "1"]
+        self.assertEqual((len(bad), bad[0]["ok"], bad[0]["counted"], bad[0].get("refused")), (1, False, False, True))
+        self.assertIn("presently unavailable", bad[0]["error"])
+        self.assertEqual(len(self.notices), 1)                    # only the real rental is announced
+        self.assertAlmostEqual(a.spent_24h(), r["plan"][1]["cost"], delta=1)
+
+    def test_simulate_with_form_values_never_rents(self):
+        a = self.make()                                          # saved: on, renting for real
+        form = dict(self.s, price_max=2050, enabled=True, simulate=False)
+        r = a.check(force_simulate=True, settings=form)
+        self.assertEqual((r["mode"], r.get("form"), [i["id"] for i in r["plan"]]), ("sim", True, ["1"]))
+        self.assertEqual((self.rented, self.offs), ([], []))
+        self.assertEqual(a.state["log"], [])                      # the button logs nothing
+        with self.assertRaises(ValueError):
+            a.check(settings=form)                                # form values never go to a real pass
+        self.assertEqual(self.rented, [])
+
+
+class Refusals(unittest.TestCase):
+    """Which MRR errors on a rent mean "nothing rented" (mrr_bot.rent_refusal)."""
+
+    def test_classification(self):
+        E = mrr_bot.MRRError
+        clear = E("MRR error on PUT /rental: ...", data={"message": "This rig is presently unavailable"}, http=200)
+        self.assertEqual(mrr_bot.rent_refusal(clear), "This rig is presently unavailable")
+        self.assertTrue(mrr_bot.rent_refusal(E("x", data={"message": "Insufficient balance"}, http=400)))
+        for amb in (E("HTTP 502 on PUT /rental: b'<html>'", data={"message": "unavailable"}, http=502),
+                    E("HTTP 400 on PUT /rental: b'garbage'", data=None, http=400),
+                    E("MRR error", data={"message": "Something went wrong"}, http=200),
+                    E("MRR error", data={"message": ""}, http=200),
+                    RuntimeError("This rig is presently unavailable"),
+                    TimeoutError("read timed out")):
+            self.assertIsNone(mrr_bot.rent_refusal(amb), amb)
+
+    def _payload(self, body, code=None):
+        import io
+        import urllib.error
+        api = mrr_bot.MRR({"api_key": "k", "api_secret": "s"}, {})
+        if code:
+            err = urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(json.dumps(body).encode()))
+            opener = mock.patch("urllib.request.urlopen", side_effect=err)
+        else:
+            resp = mock.MagicMock()
+            resp.__enter__.return_value = io.BytesIO(json.dumps(body).encode())
+            opener = mock.patch("urllib.request.urlopen", return_value=resp)
+        with opener, self.assertRaises(mrr_bot.MRRError) as e:
+            api._call("PUT", "/rental", body={})
+        return e.exception
+
+    def test_mrr_error_bodies_are_read(self):
+        e = self._payload({"success": False, "data": {"message": "This rig is presently unavailable"}})
+        self.assertEqual((e.http, mrr_bot.rent_refusal(e)), (200, "This rig is presently unavailable"))
+        self.assertIn("MRR error on PUT /rental", str(e))       # same text as before
+        e = self._payload({"success": False, "data": {"message": "This rig is presently unavailable"}}, code=400)
+        self.assertEqual(mrr_bot.rent_refusal(e), "This rig is presently unavailable")
+        self.assertIn("HTTP 400 on PUT /rental", str(e))
+        e = self._payload({"success": False, "data": {"message": "unavailable"}}, code=503)
+        self.assertIsNone(mrr_bot.rent_refusal(e))
+
+    def test_manual_rent_turns_a_clear_refusal_into_rent_refused(self):
+        api = mock.MagicMock()
+        api.call.return_value = rig(7, 2400)
+        api.balance.return_value = (1.0, 0)
+        c = dict(mrr_bot.load_config(), currency="BTC", fee_rate=0.03, max_hours=48, profile_id=1)
+        with mock.patch.object(dashboard, "mrr_api", return_value=api), mock.patch.object(dashboard, "cfg", return_value=c):
+            api.rent.side_effect = mrr_bot.MRRError("MRR error on PUT /rental", http=200,
+                                                    data={"message": "This rig is presently unavailable"})
+            with self.assertRaises(dashboard.RentRefused):
+                dashboard.manual_rent(7, 4, max_cost=1, source="auto")
+            api.rent.side_effect = mrr_bot.MRRError("HTTP 504 on PUT /rental: b''", http=504)
+            with self.assertRaises(mrr_bot.MRRError) as e:
+                dashboard.manual_rent(7, 4, max_cost=1, source="auto")
+            self.assertNotIsInstance(e.exception, dashboard.RentRefused)
+
 
 class DashboardSide(unittest.TestCase):
     def setUp(self):
@@ -245,6 +332,18 @@ class DashboardSide(unittest.TestCase):
         dashboard.edit_autorent({"price_max": 2400})              # already real: no new confirmation
         with open(self.path) as f:
             self.assertEqual(json.load(f)["autorent"]["price_max"], 2400.0)
+
+    def test_form_settings_for_simulate_are_not_saved_and_ignore_the_switch(self):
+        dashboard.edit_autorent({"enabled": True, "price_max": 2000})
+        with open(self.path) as f:
+            before = f.read()
+        s = dashboard.autorent_form_settings({"price_max": "2600", "rpi_min": 80, "enabled": False,
+                                               "simulate": False, "confirm": True})
+        self.assertEqual((s["price_max"], s["rpi_min"], s["enabled"], s["simulate"]), (2600.0, 80.0, True, True))
+        with open(self.path) as f:
+            self.assertEqual(f.read(), before)                    # nothing written
+        with self.assertRaises(RuntimeError):
+            dashboard.autorent_form_settings({"th_min": 5, "th_max": 2})
 
     def test_manual_rent_refuses_a_higher_price_before_renting(self):
         api = mock.MagicMock()

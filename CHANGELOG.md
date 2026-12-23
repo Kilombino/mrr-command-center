@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.7.5 (23 Dec 2026)
+
+- **A rig taken by someone else no longer switches the automatic rentals off.** When MRR answers
+  the rental with a clear refusal of its own ("This rig is presently unavailable", not enough
+  balance, the price...), nothing was rented: that rig is skipped, nothing is counted against the
+  budget, the log says "MRR refused it" and it goes on with the next rig. Only an answer that
+  leaves doubt (a timeout, a lost connection, a server error, an unreadable reply) still switches
+  them off, because then the rental may exist.
+- **The automatic-rental fields save themselves.** No need to press *Save*: a field saves when you
+  leave it (or press Enter), and while renting is off or simulating also after a pause in typing.
+  While renting for real it waits until you leave the field, so a half-typed number never applies.
+  Next to the buttons it says *Unsaved changes…*, *Saving…*, *Saved ✓* or why it was not saved,
+  and the wrong field turns red. Turning on real renting still asks first, with the big warning.
+- **Simulate now uses what is in the form**, saved or not: try values before they apply (pressing
+  the button does not save them; *Save* or the next change does). It never rents.
+- **Bigger Save and Simulate now buttons**, in a bar that stays at the bottom of the screen while
+  you edit the filters, also on a phone.
+
 ## 1.7.4 (23 Dec 2026)
 
 - **Export and import the blacklist by rig ID.** Under ⭐ Favourites and 👎 blacklist, *Export

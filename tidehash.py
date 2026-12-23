@@ -42,7 +42,7 @@ def _num(v):
 
 
 def http_get(url, timeout=15):
-    req = urllib.request.Request(url, headers={"User-Agent": "mrr-dashboard/1.7.4", "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={"User-Agent": "mrr-dashboard/1.7.5", "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 
