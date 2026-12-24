@@ -141,7 +141,10 @@ class MRRError(RuntimeError):
     def message(self):
         d = self.data
         if isinstance(d, dict):
-            d = d.get("message") or d.get("error")
+            # MRR puts the reason in "info" next to a generic "message"
+            # ({"message": "Error creating rental - code 103", "info": "This rig is no longer available..."})
+            parts = [d.get(k) for k in ("message", "error", "info")]
+            d = " · ".join(x for x in parts if isinstance(x, str) and x) or None
         return d if isinstance(d, str) else None
 
 
@@ -149,7 +152,7 @@ class MRRError(RuntimeError):
 # or no readable answer at all (timeout, connection error, 5xx), may hide a rental that exists.
 RENT_REFUSALS = ("presently unavailable", "not available", "no longer available", "unavailable",
                  "already rented", "is rented", "insufficient", "not enough", "price", "minimum",
-                 "maximum", "api limit")
+                 "maximum", "api limit", "error creating rental")
 
 
 def rent_refusal(err):
