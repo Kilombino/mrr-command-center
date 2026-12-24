@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.6 (24 Dec 2026)
+
+- **More refusals from MRR are recognised as such.** MRR sometimes answers a rental with a generic
+  "Error creating rental - code 103" and puts the real reason ("This rig is no longer available. It
+  may have been rented by someone else.") in a separate field. The panel now reads that field too,
+  and "Error creating rental" counts as a clear refusal: the automatic rentals skip that rig and go
+  on with the next one instead of switching themselves off.
+
 ## 1.7.5 (23 Dec 2026)
 
 - **A rig taken by someone else no longer switches the automatic rentals off.** When MRR answers

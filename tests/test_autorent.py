@@ -259,6 +259,10 @@ class Refusals(unittest.TestCase):
         clear = E("MRR error on PUT /rental: ...", data={"message": "This rig is presently unavailable"}, http=200)
         self.assertEqual(mrr_bot.rent_refusal(clear), "This rig is presently unavailable")
         self.assertTrue(mrr_bot.rent_refusal(E("x", data={"message": "Insufficient balance"}, http=400)))
+        # 24 Dec 2026: the reason comes in "info" next to a generic "message"
+        c103 = E("MRR error on PUT /rental: ...", data={"message": "Error creating rental - code 103",
+                 "info": "This rig is no longer available. It may have been rented by someone else."}, http=200)
+        self.assertIn("no longer available", mrr_bot.rent_refusal(c103))
         for amb in (E("HTTP 502 on PUT /rental: b'<html>'", data={"message": "unavailable"}, http=502),
                     E("HTTP 400 on PUT /rental: b'garbage'", data=None, http=400),
                     E("MRR error", data={"message": "Something went wrong"}, http=200),
