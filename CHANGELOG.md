@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.7 (24 Dec 2026)
+
+- **The expected earnings no longer drop to 0 sats a day.** Some mempool builds for Bitcoin BLAKE2b
+  (the Umbrel app) report the current difficulty as hashes per block, 2^32 times the usual value,
+  so the estimate came out as 0. The panel now takes the difficulty from the bits of the latest
+  block, which mean the same everywhere, and only falls back to the reported value (divided by
+  2^32 when it is in hashes).
+
 ## 1.7.6 (24 Dec 2026)
 
 - **More refusals from MRR are recognised as such.** MRR sometimes answers a rental with a generic
