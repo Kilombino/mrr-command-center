@@ -158,3 +158,33 @@ class DashboardEarningsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DifficultyUnitTests(unittest.TestCase):
+    """Some mempool builds (the Umbrel app) report currentDifficulty in hashes per block,
+    2^32 times the difficulty-1 value; the estimate must not drop to 0 sats a day."""
+
+    def umbrel_get(self, with_blocks):
+        api = dict(API)
+        api["/api/v1/mining/hashrate/3d"] = {"hashrates": [], "currentHashrate": 42163973626500700,
+                                             "currentDifficulty": DIFF * 2 ** 32}
+        if with_blocks:
+            api["/api/v1/blocks"] = [{"height": 985944, "bits": 0x1900b636}]
+        base = "https://mempool.example.com"
+        return lambda url, timeout=15: api[url[len(base):]] if url[len(base):] in api else (_ for _ in ()).throw(OSError(url))
+
+    def test_bits(self):
+        self.assertAlmostEqual(earn.difficulty_from_bits(0x1900b636) / DIFF, 1, places=4)
+
+    def test_from_tip_bits(self):
+        d = earn.fetch("https://mempool.example.com", get=self.umbrel_get(True))
+        self.assertAlmostEqual(d["difficulty"] / DIFF, 1, places=4)
+        self.assertGreater(d["sats_per_th_day"], 1e5)
+
+    def test_fallback_in_hashes(self):
+        d = earn.fetch("https://mempool.example.com", get=self.umbrel_get(False))
+        self.assertAlmostEqual(d["difficulty"] / DIFF, 1, places=6)
+
+    def test_fallback_in_diff1_kept(self):
+        d = earn.fetch("https://mempool.example.com", get=fake_get())
+        self.assertAlmostEqual(d["difficulty"], DIFF)
