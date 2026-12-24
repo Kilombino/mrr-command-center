@@ -13,7 +13,7 @@ Rental costs are in MRR's coin; they are compared in sats of BTC through the pan
 optional second unit (config "alt_price", the same rate the market shows): without it
 there is no comparison, only the sats.
 """
-import json
+import json, math
 import threading
 import time
 import urllib.request
@@ -54,6 +54,40 @@ def sats_per_th_day(difficulty, reward_sats):
     return 1e12 * 86400 / (float(difficulty) * HASHES_PER_DIFF) * float(reward_sats)
 
 
+def difficulty_from_bits(bits):
+    """Difficulty-1 units from the compact target (bits) of a block header."""
+    bits = int(bits)
+    exp, mant = bits >> 24, bits & 0xFFFFFF
+    if not mant:
+        return None
+    target = mant * (1 << (8 * (exp - 3))) if exp >= 3 else mant >> (8 * (3 - exp))
+    return (0xFFFF << 208) / target
+
+
+def network_difficulty(base, hr, get=_get):
+    """The difficulty in difficulty-1 units (one unit = 2^32 hashes per block).
+
+    Some mempool builds for Bitcoin BLAKE2b (e.g. the Umbrel app) report currentDifficulty
+    as expected hashes per block, 2^32 times larger. The tip header's bits are the same
+    everywhere, so the difficulty is taken from them; the reported value is only a fallback,
+    divided by 2^32 when it is clearly in hashes (it would not fit the network hashrate)."""
+    try:
+        d = difficulty_from_bits(get(f"{base}/api/v1/blocks")[0]["bits"])
+        if d and d > 0:
+            return d
+    except Exception:
+        pass
+    diff = float(hr.get("currentDifficulty") or 0)
+    hashrate = float(hr.get("currentHashrate") or 0)
+    if diff > 0 and hashrate > 0:
+        per_block = hashrate * 600          # hashes per 10-minute block
+        if abs(math.log(diff / per_block)) < abs(math.log(diff * HASHES_PER_DIFF / per_block)):
+            diff /= HASHES_PER_DIFF
+    if diff > 1e18:                         # far above any difficulty-1 value: it is in hashes
+        diff /= HASHES_PER_DIFF
+    return diff
+
+
 def fetch(base, get=_get):
     """The network figures from the API: {height, difficulty, network_hashrate (H/s),
     reward_avg (sats per block), fees_avg, blocks, sats_per_th_day, source, at}."""
@@ -63,7 +97,7 @@ def fetch(base, get=_get):
         height = int(get(f"{base}/api/blocks/tip/height"))
     except Exception:
         height = int(rs.get("endBlock") or 0) or None
-    diff = float(hr.get("currentDifficulty") or 0)
+    diff = network_difficulty(base, hr, get)
     n = max(1, int(rs.get("endBlock") or 0) - int(rs.get("startBlock") or 0) + 1)
     reward = int(rs.get("totalReward") or 0) / n
     fees = int(rs.get("totalFee") or 0) / n
