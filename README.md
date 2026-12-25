@@ -339,6 +339,38 @@ once. The alerts reuse the market card's MRR listing (one shared cache), so they
 most one listing per interval while nobody has the page open. Off by default, and hidden
 in read-only mode.
 
+### Webhooks
+
+Optional, like Telegram and Nostr: under the Telegram bot in the same section, "Webhooks"
+takes any number of URLs (up to 10), each with an optional name, an on/off switch, a format
+and its own "Probar" (test) button that shows the last result next to it. Every notice of
+the panel goes out through every channel that is set up (the npub, the Telegram bot and
+each enabled webhook), and any one of them is enough for the price alerts to run. A webhook
+set to "solo avisos de precio" only gets the price alerts and tests; one set to "todos los
+avisos" also gets the panel's other notices: manual rentals and extensions, the automatic
+rentals, the automatic ticket, PyBLØCK and P2Hash.
+
+The format is detected from the URL and can be chosen by hand:
+
+- **ntfy** (ntfy.sh or your own server; `user:password@` in the URL becomes basic auth):
+  the text as the body, with `Title`, `Tags`, `Priority` (4 for price alerts and warnings)
+  and, when there is a rig or rental link, `Click`.
+- **Discord** (`discord.com/api/webhooks/…`): `{"content": text}`, cut at 2000 characters,
+  mentions disabled.
+- **JSON**, for anything else: `{"event", "title", "text", "offers", "at", "source", "url"}`,
+  where `event` is `price_alert`, `test`, `rent`, `extend`, `autorent`, `ticket`, `pyblock`
+  or `p2hash`, and `offers` (price alerts) lists each rig with `rig_id`, `name`, `price`
+  (fee included) and `price_no_fee` in `unit`, `th`, `min_hours`, `max_hours`,
+  `hour_price`, `region`, `rpi`, `perf30`, `online`, `favorite` and its MRR `url`.
+
+Each webhook is sent in its own thread with an 8 s timeout and no retries, so a slow or
+broken one holds back nothing else; redirects are not followed and no proxy is used, so the
+URL (which often carries a secret: the ntfy topic, the Discord token) only ever goes to its
+own host. Only http and https URLs are accepted. The URL is never shown again in full, only
+as `https://host/…tail`, also in logs and results; leave it empty when saving to keep it.
+The list lives in `config.json` (`webhooks`), the last results in `webhooks.json` (600,
+gitignored).
+
 ### Layout
 
 The sticky header (gateway, **total gateway hashrate**, pool and shares, MRR balance,
@@ -470,6 +502,7 @@ Keys marked *market* decide which rigs the market card lists (and the upstream b
 | `extend_window_hours` | 2 | extend rentals ending within this window (*bot*) |
 | `excluded_regions`, `excluded_rigs` | `[]` | blacklist by region code / rig id (*market*) |
 | `telegram.token`, `telegram.chat_id` | | Telegram bot token + chat for rent/extend notifications |
+| `webhooks` | `[]` | optional webhooks for the same notices: `{id, label, url, enabled, format, events}` (see Webhooks) |
 | `dashboard_port` | 7160 | dashboard listen port (binds all interfaces) |
 | `dashboard_password` | random | dashboard login |
 | `own_addresses` | `[]` | your payout addresses, to tell your miners from foreign ones |
