@@ -321,6 +321,14 @@ body.nobot .bot-ui{display:none!important}
 .pa-grid textarea{min-height:64px;resize:vertical;font:12px var(--mono);background:#080c15;color:var(--text);border:1px solid var(--line2);padding:6px}
 .pa-npub{font:12px var(--mono);word-break:break-all}
 .pa-res .ok{color:var(--ok)}.pa-res .bad{color:var(--bad)}
+/* 1.7.8: webhooks */
+.pa-wh{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line2)}
+.pa-wh input.wh-label{flex:0 1 150px;min-width:110px}
+.pa-wh input.wh-url{flex:1 1 260px;min-width:200px;font:12px var(--mono)}
+.pa-wh select{flex:0 0 auto}
+.pa-wh .wh-res{flex-basis:100%;font-size:12px}
+.pa-wh .wh-res .ok{color:var(--ok)}.pa-wh .wh-res .bad{color:var(--bad)}
+.pa-wh.off input.wh-label,.pa-wh.off input.wh-url{opacity:.55}
 /* ---------- collapsible sections (open/closed remembered per browser) ---------- */
 .coll>.ctog{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
 .coll>.ctog .chev{display:inline-block;width:12px;color:var(--cyan);font:700 12px var(--mono);transition:transform .18s}
@@ -619,11 +627,11 @@ body.nobot .bot-ui{display:none!important}
   </section>
 
   <section class="card span12 coll ro-hide" data-k="alerts" id="pa-card" style="display:none"><i class="corner tr"></i><i class="corner bl"></i>
-    <h2 class="ctog">Avisos de hashrate barato <span class="muted" style="font:500 12px var(--ui);letter-spacing:0;text-transform:none">Nostr · Telegram</span> <span class="right muted" id="pa-info" style="font:500 12px var(--mono);letter-spacing:0;text-transform:none"></span></h2>
+    <h2 class="ctog">Avisos de hashrate barato <span class="muted" style="font:500 12px var(--ui);letter-spacing:0;text-transform:none">Nostr · Telegram · Webhooks</span> <span class="right muted" id="pa-info" style="font:500 12px var(--mono);letter-spacing:0;text-transform:none"></span></h2>
     <div class="cbody">
     <div class="atbar">
       <label class="switch" id="pa-sw"><i></i><span id="pa-label">avisos: apagados</span></label>
-      <span class="muted" style="font-size:12px">Te avisa cuando sale en el mercado de MRR un rig por debajo de tu precio objetivo: por mensaje privado de Nostr (NIP-17), por el bot de Telegram o por los dos. Uno por rig mientras siga por debajo; vuelve a avisar si sube y cruza otra vez.</span>
+      <span class="muted" style="font-size:12px">Te avisa cuando sale en el mercado de MRR un rig por debajo de tu precio objetivo: por mensaje privado de Nostr (NIP-17), por el bot de Telegram, por webhooks o por varios a la vez. Uno por rig mientras siga por debajo; vuelve a avisar si sube y cruza otra vez.</span>
     </div>
     <div class="pa-grid">
       <label class="pa-target"><span>Precio objetivo (<span class="pa-unit">sats</span>/TH/día)</span><input id="pa-thr" type="number" min="0" step="any" placeholder="p. ej. 2500"></label>
@@ -664,6 +672,14 @@ body.nobot .bot-ui{display:none!important}
       <input id="pa-tg-chat" class="mask-me" autocomplete="off" spellcheck="false" placeholder="chat id (tu número o -100…)" style="flex:0 1 190px">
       <button class="small" id="pa-tg-save">Guardar bot</button>
       <span class="muted" style="font-size:11.5px;flex-basis:100%">El mismo bot recibe los demás avisos del panel (alquileres, PyBLØCK, alquiler automático). El token no se vuelve a mostrar; vacío al guardar = deja el que hay.</span>
+    </div>
+    <div class="ar-sub">Webhooks (opcional)</div>
+    <span class="muted" style="font-size:12px;display:block">Cada aviso sale también por cada webhook encendido: ntfy (ntfy.sh o el tuyo), Discord o cualquier URL que acepte JSON. El formato se reconoce por la URL, o lo eliges. Con «solo avisos de precio» no recibe los demás avisos del panel.</span>
+    <div id="pa-wh-list"></div>
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
+      <button class="small" id="pa-wh-add">Añadir webhook</button>
+      <button class="small" id="pa-wh-save">Guardar webhooks</button>
+      <span class="muted" style="font-size:11.5px">La URL suele llevar un secreto (el tema de ntfy, el token de Discord): solo se manda a su propio servidor y no se vuelve a mostrar entera; vacía al guardar = deja la que hay.</span>
     </div>
     <div class="pa-res muted" id="pa-res" style="font-size:12.5px;margin-top:8px"></div>
     </div>
@@ -1237,10 +1253,61 @@ function paFill(v){
     if(l.kind==='test') h+=T('Prueba enviada {when}: ', {when:t});
     else h+=T('Última comprobación con novedades {when}: {below} por debajo, {n} nuevo(s)', {when:t, below:l.below, n:l.new})+(l.new?', ':'');
     if(l.relays&&l.relays.length) h+=l.relays.map(r=>`<span class="${r.ok?'ok':'bad'}" title="${esc(tsrv(r.msg||''))}">${esc(r.url.replace(/^wss?:\/\//,''))} ${r.ok?'✓':'✗'}</span>`).join(' · ');
+    if(l.webhooks&&l.webhooks.length) h+=(l.relays&&l.relays.length?' · ':'')+l.webhooks.map(r=>`<span class="${r.ok?'ok':'bad'}" title="${esc(tsrv(r.msg||''))}">${esc(r.name||'webhook')} ${r.ok?'✓':'✗'}</span>`).join(' · ');
     if(l.error) h+=' <span class="bad">'+esc(tsrv(l.error))+'</span>'; }
   $('#pa-res').innerHTML=h;
+  whFill(v.webhooks);
 }
 async function loadAlerts(){ try{ paFill(await api('/api/alerts')); }catch(e){ /* read-only or off */ } }
+// ---------------------------------------------------------------- 1.7.8: webhooks
+function whDetect(u){ try{ const x=new URL(u), h=x.hostname.toLowerCase();
+    if(/(^|\.)discord(app)?\.com$/.test(h) && x.pathname.includes('/api/webhooks/')) return 'discord';
+    if(h.split('.')[0].includes('ntfy') || h==='ntfy.sh' || h.endsWith('.ntfy.sh')) return 'ntfy'; return 'json'; }catch(e){ return ''; } }
+const WH_FMT={ntfy:'ntfy', discord:'Discord', json:'JSON'};
+function whWhen(t){ return new Date(t*1000).toLocaleString([], {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+function whRes(l){ if(!l) return T('sin envíos todavía');
+  const what=l.event==='test'?T('prueba'):l.event==='price_alert'?T('aviso de precio'):T('aviso');
+  return `<span class="${l.ok?'ok':'bad'}">${l.ok?'✓':'✗'} ${esc(tsrv(l.msg||''))}</span> · ${esc(what)} · ${whWhen(l.at)}`; }
+function whRow(h){ h=h||{}; const d=document.createElement('div'); d.className='pa-wh'+(h.enabled===false?' off':''); d.dataset.id=h.id||'';
+  const det=h.detected||'';
+  d.innerHTML=`<label class="chk" title="${esc(T('Encendido: recibe los avisos'))}"><input type="checkbox" class="wh-on" ${h.enabled===false?'':'checked'}> ${esc(T('encendido'))}</label>
+    <input class="wh-label" maxlength="40" autocomplete="off" spellcheck="false" placeholder="${esc(T('nombre (opcional)'))}" value="${esc(h.label||'')}">
+    <input class="wh-url mask-me" autocomplete="off" spellcheck="false" placeholder="${esc(h.url_masked?h.url_masked+'  '+T('(pega otra URL para cambiarla)'):'https://ntfy.sh/tu-tema')}">
+    <select class="wh-fmt" title="${esc(T('Formato del mensaje'))}"><option value="auto">${esc(T('auto'))}${det?' ('+WH_FMT[det]+')':''}</option><option value="ntfy">ntfy</option><option value="discord">Discord</option><option value="json">JSON</option></select>
+    <select class="wh-ev" title="${esc(T('Qué avisos recibe'))}"><option value="all">${esc(T('todos los avisos'))}</option><option value="price">${esc(T('solo avisos de precio'))}</option></select>
+    <button class="small wh-test" title="${esc(T('Manda ahora un mensaje de prueba solo a este webhook (no hace falta guardar)'))}">${esc(T('Probar'))}</button>
+    <button class="small wh-del">${esc(T('Quitar'))}</button>
+    <div class="wh-res muted">${h.id?whRes(h.last):T('nuevo: sin guardar')}</div>`;
+  d.querySelector('.wh-fmt').value=h.format||'auto'; d.querySelector('.wh-ev').value=h.events||'all';
+  const list=$('#pa-wh-list'), dirty=()=>list.dataset.dirty='1';
+  d.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',dirty));
+  d.querySelector('.wh-url').addEventListener('input',ev=>{ const f=whDetect(ev.target.value.trim()); const o=d.querySelector('.wh-fmt option[value=auto]');
+    o.textContent=T('auto')+((f||det)?' ('+WH_FMT[f||det]+')':''); });
+  d.querySelector('.wh-on').addEventListener('change',ev=>{ d.classList.toggle('off',!ev.target.checked); if(d.dataset.id && !list.querySelector('.pa-wh:not([data-id]), .pa-wh[data-id=""]')) whSave(T('Webhook encendido'), T('Webhook apagado'), ev.target.checked); else dirty(); });
+  d.querySelector('.wh-test').onclick=()=>whTest(d);
+  d.querySelector('.wh-del').onclick=async()=>{ if(!d.dataset.id){ d.remove(); return; }
+    if(!await confirmDlg('<b>'+T('Quitar este webhook')+'</b><p class="muted">'+T('Deja de recibir avisos. Se guarda ahora.')+'</p>')) return;
+    d.remove(); whSave(T('Webhook quitado')); };
+  return d; }
+function whFill(list){ const box=$('#pa-wh-list'); if(!box) return;
+  if(box.dataset.dirty){ (list||[]).forEach(h=>{ const r=box.querySelector(`.pa-wh[data-id="${CSS.escape(h.id)}"] .wh-res`); if(r) r.innerHTML=whRes(h.last); }); return; }
+  box.innerHTML=''; (list||[]).forEach(h=>box.appendChild(whRow(h)));
+  if(!(list||[]).length) box.innerHTML='<div class="muted" style="font-size:12px;padding:6px 0">'+T('Ningún webhook. Son opcionales, como Telegram y Nostr.')+'</div>'; }
+function whBody(){ return [...document.querySelectorAll('#pa-wh-list .pa-wh')].map(d=>({id:d.dataset.id||'', label:d.querySelector('.wh-label').value.trim(),
+  url:d.querySelector('.wh-url').value.trim(), enabled:d.querySelector('.wh-on').checked, format:d.querySelector('.wh-fmt').value, events:d.querySelector('.wh-ev').value})); }
+async function whSave(okMsg, offMsg, on){ try{ const v=await api('/api/alerts/webhooks',{webhooks:whBody()}); delete $('#pa-wh-list').dataset.dirty;
+    paFill(Object.assign({enabled:true},v)); toast(on===false?offMsg:(okMsg||T('Webhooks guardados'))); }
+  catch(e){ toast(e.message,true); loadAlerts(); } }
+async function whTest(d){ const res=d.querySelector('.wh-res'); res.textContent=T('enviando prueba…');
+  try{ const r=await fetch('/api/alerts/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({channel:'webhook', id:d.dataset.id||'',
+      url:d.querySelector('.wh-url').value.trim(), format:d.querySelector('.wh-fmt').value, label:d.querySelector('.wh-label').value.trim()})});
+    const j=await r.json().catch(()=>({error:T('respuesta no JSON')}));
+    if(j.webhook){ res.innerHTML=whRes(j.webhook); if(j.webhook.ok) toast(T('Prueba enviada al webhook')); else toast(tsrv(j.error||j.webhook.msg),true); }
+    else { res.textContent=''; toast(tsrv(j.error)||('HTTP '+r.status),true); } }
+  catch(e){ res.textContent=''; toast(e.message,true); } }
+$('#pa-wh-add').onclick=()=>{ const box=$('#pa-wh-list'); if(!box.querySelector('.pa-wh')) box.innerHTML='';
+  box.dataset.dirty='1'; const d=whRow(null); box.appendChild(d); d.querySelector('.wh-url').focus(); };
+$('#pa-wh-save').onclick=()=>whSave();
 const PA_NUM=['rpi_min','price_min','hour_max','min_th','th_max','last24_min_pct','perf24_min_pct','perf30_min_pct','min_hours','hours_max'];
 ['#pa-to','#pa-thr','#pa-int','#pa-relays',...PA_NUM.map(k=>'#pa-'+k)].forEach(id=>{ const e=$(id); if(e) e.addEventListener('input',()=>e.dataset.dirty='1'); });
 function paBody(){ return {recipient:$('#pa-to').value.trim(), threshold:$('#pa-thr').value||0, with_fee:$('#pa-fee').checked,

@@ -22,3 +22,5 @@ audit.db.corrupt-*
 autorent.json
 autorent.json.tmp
 state.json.*.tmp
+webhooks.json
+webhooks.json.tmp

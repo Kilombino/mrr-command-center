@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LANGS = ["en", "pt", "fr", "de", "it"]
 ATTRS = ("title", "placeholder", "aria-label", "alt")
 PY_MODULES = ["dashboard.py", "audit.py", "autorent.py", "alerts.py", "pyblock.py", "p2hash.py", "tickets.py",
-              "mrr_bot.py", "gateways.py", "detect.py", "earnings.py"]
+              "mrr_bot.py", "gateways.py", "detect.py", "earnings.py", "webhooks.py"]
 SPANISH = re.compile(r"[áéíóúñ¿¡ÁÉÍÓÚÑ]|\b(el|la|los|las|del|una|sin|ya|tu|tus|que|por|para|con|está|hay|aún|"
                      r"alquiler|alquileres|pedido|dirección|clave|falta|primero|ese|esa|este|esta|nada|cada)\b", re.I)
 

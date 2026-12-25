@@ -33,6 +33,7 @@ import gateways as gw_mod  # noqa: E402
 import detect as detect_mod  # noqa: E402
 import earnings as earn_mod  # noqa: E402
 import tidehash as tide_mod  # noqa: E402
+import webhooks as wh_mod  # noqa: E402
 
 WWW = os.path.join(HERE, "www")
 HISTORY_PATH = os.path.join(HERE, "history.json")
@@ -85,6 +86,7 @@ P2H = [None]              # p2hash.P2Hash instance when enabled
 P2H_PREFIX = ["p2h"]
 ALERT = [None]            # alerts.PriceAlert (price alerts by Nostr DM)
 AUTORENT = [None]         # autorent.AutoRent (automatic rentals, 1.6.5)
+WEBHOOKS = [None]         # webhooks.Webhooks (1.7.8): every notice also to the webhooks set up
 MARKET_FRESH = threading.Event()   # set on every fresh MRR listing; the automatic rentals wake on it
 LOGIN_HTML = """<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MRR Command Center</title><link rel="icon" href="/favicon.png"><script src="/i18n.js"></script>
@@ -1145,7 +1147,7 @@ def manual_rent(rig_id, hours, max_cost=None, source="manual"):
                           "action": {"type": f"{source}_rent", "rig": rig["id"], "hours": hours}})
     mrr_bot.save_state(st)
     if source != "auto":            # the automatic rentals send their own notice
-        mrr_bot.telegram(c, "✅ MRR dashboard: " + summary)
+        notice(c, "✅ MRR dashboard: " + summary, "rent")
     mrr_overview(force=True)
     return {"summary": summary, "rental": res, "worker": worker, "address": address}
 
@@ -1180,7 +1182,7 @@ def extend_rental(rental_id, hours, quote_only):
     st["actions"].append({"at": mrr_bot.now_utc().strftime("%Y-%m-%d %H:%M:%S UTC"), "ok": True, "summary": summary,
                           "action": {"type": "manual_extend", "rental": rental_id, "hours": float(hours)}})
     mrr_bot.save_state(st)
-    mrr_bot.telegram(c, "✅ MRR dashboard: " + summary)
+    notice(c, "✅ MRR dashboard: " + summary, "extend")
     mrr_overview(force=True)
     return {"summary": summary, "result": res}
 
@@ -1452,7 +1454,7 @@ def ticket_loop():
             c = cfg()
             data, _ = mrr_overview()
             rentals = (data or {}).get("rentals") or []
-            done = tickets_mod.check(AUDIT[0], rentals, lambda: mrr_api(cfg()), mrr_bot.telegram, c,
+            done = tickets_mod.check(AUDIT[0], rentals, lambda: mrr_api(cfg()), lambda c_, t: notice(c_, t, "ticket"), c,
                                      log=lambda m: print(m, file=sys.stderr, flush=True))
             if done:
                 st = mrr_bot.load_state()
@@ -1545,7 +1547,7 @@ def edit_alerts(updates):
         raw = json.load(f)
     pa = dict(raw.get("price_alert") or {})
     pa.update(clean)
-    merged = alerts_mod.settings({"price_alert": pa, "telegram": raw.get("telegram")})
+    merged = alerts_mod.settings({"price_alert": pa, "telegram": raw.get("telegram"), "webhooks": raw.get("webhooks")})
     if merged["enabled"]:
         why = alerts_mod.check_ready(merged)
         if why:
@@ -1575,14 +1577,26 @@ def autorent_busy():
     return {str(r.get("rig_id")) for r in data["rentals"] if not r.get("ended") and r.get("rig_id")}
 
 
+def notice(c, text, event="notice"):
+    """A notice of the panel (rentals, extensions, the automatic ticket, PyBLØCK, P2Hash, the
+    automatic rentals): the Telegram bot as always and, 1.7.8, every webhook that wants it, in
+    the background (a slow webhook never holds back the click or the loop that sent it)."""
+    mrr_bot.telegram(c, text)
+    if WEBHOOKS[0]:
+        try:
+            WEBHOOKS[0].send(event, text, wait=False)
+        except Exception as e:      # noqa: BLE001
+            mrr_bot.log_once("webhook notice failed", e)
+
+
 def autorent_notify(text):
     c = cfg()
-    mrr_bot.telegram(c, text)
+    notice(c, text, "autorent")
     if ALERT[0]:
         s = alert_settings()
         if s["recipient_hex"]:
             try:
-                ALERT[0].send(text, dict(s, telegram=False))
+                ALERT[0].send(text, dict(s, telegram=False, webhooks_on=0))
             except Exception as e:      # noqa: BLE001
                 mrr_bot.log_once("autorent nostr notice failed", e)
 
@@ -1668,6 +1682,52 @@ def set_telegram(token, chat_id):
         raise RuntimeError("falta el token del bot")
     write_config_key("telegram", {"token": token, "chat_id": chat_id})
     return True
+
+
+def webhook_hooks():
+    return wh_mod.hooks(cfg())
+
+
+def edit_webhooks(items):
+    """1.7.8: save the webhook list of the alerts card (validated; a saved one sent back without a
+    URL keeps its URL). Turning the last channel off while the alerts are on is refused."""
+    with open(mrr_bot.CONFIG_PATH) as f:
+        raw = json.load(f)
+    try:
+        new = wh_mod.clean(items, wh_mod.hooks(raw))
+    except ValueError as e:
+        raise RuntimeError(str(e))
+    merged = alerts_mod.settings({"price_alert": raw.get("price_alert"), "telegram": raw.get("telegram"),
+                                  "webhooks": new})
+    if merged["enabled"]:
+        why = alerts_mod.check_ready(merged)
+        if why:
+            raise RuntimeError(f"los avisos están encendidos y se quedarían sin canal: {why}")
+    write_config_key("webhooks", new)
+    if WEBHOOKS[0]:
+        WEBHOOKS[0].remember([])        # forget the results of webhooks just removed
+    return new
+
+
+def test_webhook(body):
+    """1.7.8: "Probar" of one webhook: the saved one (`id`) or the URL typed in its row."""
+    hid, url = str(body.get("id") or ""), str(body.get("url") or "").strip()
+    fmt = body.get("format") or "auto"
+    if fmt not in wh_mod.FORMATS:
+        raise RuntimeError("formato de webhook no válido")
+    saved = next((h for h in webhook_hooks() if h["id"] == hid), None) if hid else None
+    if url:
+        try:
+            url = wh_mod.check_url(url)
+        except ValueError as e:
+            raise RuntimeError(str(e))
+        hook = {"id": hid if saved else "", "label": str(body.get("label") or "")[:wh_mod.MAX_LABEL], "url": url}
+    elif saved:
+        hook = dict(saved)
+    else:
+        raise RuntimeError("pega la URL del webhook para probarlo")
+    hook.update(format=fmt, enabled=True, events="all")
+    return ALERT[0].test_webhook(hook)
 
 
 def telegram_view(c=None):
@@ -1855,6 +1915,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not ALERT[0] or c_ro():
                     return self._json({"enabled": False})
                 return self._json(dict(ALERT[0].view(), enabled=True, telegram=telegram_view(),
+                                       webhooks=WEBHOOKS[0].view() if WEBHOOKS[0] else [],
                                        regions_seen=autorent_regions()))
             if url.path == "/api/tidehash":
                 with lock:      # MRR's cheapest rig from the cached overview: no MRR call here
@@ -1944,13 +2005,24 @@ class Handler(BaseHTTPRequestHandler):
                         edit_alerts(body)
                     elif self.path == "/api/alerts/telegram":
                         set_telegram(body.get("token"), body.get("chat_id"))
+                    elif self.path == "/api/alerts/webhooks":
+                        edit_webhooks(body.get("webhooks"))
+                    elif self.path == "/api/alerts/test" and body.get("channel") == "webhook":
+                        # 1.7.8: one webhook on its own, saved or as typed in its row
+                        res = test_webhook(body)
+                        view = dict(ok=res["ok"], webhook=res, telegram=telegram_view(), regions_seen=autorent_regions(),
+                                    webhooks=WEBHOOKS[0].view() if WEBHOOKS[0] else [], **ALERT[0].view())
+                        if not res["ok"]:
+                            view["error"] = f"el webhook no lo aceptó: {res['msg']}"
+                        return self._json(view, 200 if res["ok"] else 502)
                     elif self.path == "/api/alerts/test":
                         # 1.6.8: each channel is tested on its own ("nostr" with the npub as typed,
                         # "telegram" with the bot), without saving or ticking anything first
                         ch = body.get("channel")
                         if ch not in ("nostr", "telegram"):
                             s_ = alert_settings()
-                            if not s_["recipient_hex"] and not (s_["telegram"] and s_["telegram_ok"]):
+                            if not s_["recipient_hex"] and not (s_["telegram"] and s_["telegram_ok"]) \
+                                    and not s_["webhooks_on"]:
                                 raise RuntimeError("primero guarda tu npub o marca Telegram con el bot configurado")
                             ch = None
                         out = ALERT[0].test(ch, (body.get("npub") or "").strip() or None)
@@ -1963,13 +2035,14 @@ class Handler(BaseHTTPRequestHandler):
                         ALERT[0].regenerate()
                     elif self.path == "/api/alerts/check":
                         return self._json(dict(ok=True, result=ALERT[0].check(), telegram=telegram_view(),
+                                               webhooks=WEBHOOKS[0].view() if WEBHOOKS[0] else [],
                                                regions_seen=autorent_regions(), **ALERT[0].view()))
                     else:
                         return self._json({"error": "not found"}, 404)
                 except (RuntimeError, ValueError) as e:
                     return self._json({"ok": False, "error": str(e)}, 400)
                 return self._json(dict(ok=True, telegram=telegram_view(), regions_seen=autorent_regions(),
-                                       **ALERT[0].view()))
+                                       webhooks=WEBHOOKS[0].view() if WEBHOOKS[0] else [], **ALERT[0].view()))
             if self.path.startswith("/api/autorent"):
                 if not AUTORENT[0]:
                     return self._json({"ok": False, "error": "automatic rentals are off here"}, 400)
@@ -2242,12 +2315,17 @@ def main():
     threading.Thread(target=lambda: EARN.view(cfg()), daemon=True, name="earnings").start()   # first read now
     threading.Thread(target=gateway_loop, daemon=True).start()
     threading.Thread(target=others_loop, daemon=True, name="other gateways").start()
+    # 1.7.8: webhooks get the same notices as the Telegram bot (last results next to config.json)
+    WEBHOOKS[0] = wh_mod.Webhooks(webhook_hooks, path=os.path.join(os.path.dirname(mrr_bot.CONFIG_PATH), "webhooks.json"))
+    for obj, ev in ((PYB[0], "pyblock"), (P2H[0], "p2hash")):
+        if obj:
+            obj.notify = (lambda e: lambda c_, t: notice(c_, t, e))(ev)
     if not c.get("read_only"):
         # next to config.json (MRR_DATA_DIR in the packaged app), so updates keep the key
         ALERT[0] = alerts_mod.PriceAlert(alert_settings, alert_market, alert_lists, alert_ctx,
                                          path=os.path.join(os.path.dirname(mrr_bot.CONFIG_PATH), "price_alert.json"),
                                          telegram=lambda text: mrr_bot.telegram_send(cfg(), text),
-                                         graph=lambda rid: rig_graph(rid, 24, 48))
+                                         graph=lambda rid: rig_graph(rid, 24, 48), webhooks=WEBHOOKS[0])
         threading.Thread(target=ALERT[0].loop, daemon=True, name="price alerts").start()
         AUTORENT[0] = autorent_mod.AutoRent(
             os.path.join(os.path.dirname(mrr_bot.CONFIG_PATH), "autorent.json"), autorent_settings, autorent_market,
