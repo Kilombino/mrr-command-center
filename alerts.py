@@ -26,6 +26,10 @@ no RPI yet), price_min (same basis as the threshold: with or without MRR's fee),
 graph of the rig, looked up only for rigs about to be announced, a few per check),
 perf30_min_pct, min_hours / hours_max (how long you would rent: the rig must allow a length
 inside that range) and regions (none = any).
+
+1.7.8: webhooks (webhooks.py, config.json "webhooks") are a third channel, optional like the other
+two: an alert goes out through the npub, the Telegram bot and every enabled webhook, and any one
+of them is enough for the alerts to run.
 """
 import html
 import json
@@ -35,6 +39,7 @@ import time
 
 import autorent
 import nostr
+import webhooks as webhooks_mod
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_PATH = os.path.join(HERE, "price_alert.json")
@@ -83,6 +88,8 @@ def settings(raw_cfg):
         s["recipient_hex"] = ""
     tg = (raw_cfg or {}).get("telegram") or {}
     s["telegram_ok"] = bool(tg.get("token") and tg.get("chat_id"))
+    # 1.7.8: enabled webhooks (every one gets the price alerts, "all" or "price" alike)
+    s["webhooks_on"] = sum(1 for h in webhooks_mod.hooks(raw_cfg) if h["enabled"])
     return s
 
 
@@ -156,7 +163,7 @@ def clean(updates):
 def check_ready(s):
     """Why alerts can't run with these settings ("" = they can)."""
     tg = bool(s.get("telegram") and s.get("telegram_ok"))
-    if not s.get("recipient_hex") and not tg:
+    if not s.get("recipient_hex") and not tg and not s.get("webhooks_on"):
         if s.get("telegram"):
             return "falta tu npub o configurar el bot de Telegram"
         return "falta tu npub"
@@ -359,11 +366,12 @@ class PriceAlert:
     every alert back)."""
 
     def __init__(self, get_settings, get_market, get_lists, ctx, path=STATE_PATH, log=None,
-                 send=None, lookup=None, telegram=None, graph=None):
+                 send=None, lookup=None, telegram=None, graph=None, webhooks=None):
         self.get_settings, self.get_market, self.get_lists, self.ctx = get_settings, get_market, get_lists, ctx
         self.graph = graph
         # telegram(text) -> (ok, error): the bot of config.json (1.6.5)
         self._telegram = telegram or (lambda text: (False, "sin bot de Telegram"))
+        self.webhooks = webhooks    # webhooks.Webhooks (1.7.8), None = no webhooks
         self.path = path
         self.log = log or (lambda m: print(f"[alerts] {m}", flush=True))
         self._publish = send or (lambda urls, ev: publish(urls, ev, log=self.log))
@@ -416,7 +424,7 @@ class PriceAlert:
             alerted = dict(self.state["alerted"])
             last = self.state["last"]
         return {"settings": {k: s[k] for k in DEFAULTS}, "recipient_ok": bool(s["recipient_hex"]),
-                "telegram_ok": bool(s.get("telegram_ok")),
+                "telegram_ok": bool(s.get("telegram_ok")), "webhooks_on": int(s.get("webhooks_on") or 0),
                 "ready": check_ready(s), "panel_npub": self.npub(), "below": len(alerted),
                 "alerted": [{"id": k, **v} for k, v in sorted(alerted.items(), key=lambda kv: kv[1]["at"])][-20:],
                 "last": last}
@@ -441,12 +449,15 @@ class PriceAlert:
                 urls.append(u)
         return urls
 
-    def send(self, text, s=None):
-        """Send one message: a Nostr DM to the npub (if set) and/or the Telegram bot (if ticked).
-        Returns {"ok": n relays that took it (+1 for Telegram), "relays": [...], "telegram": ...}."""
+    def send(self, text, s=None, event="price_alert", offers=None):
+        """Send one message: a Nostr DM to the npub (if set), the Telegram bot (if ticked) and every
+        enabled webhook (1.7.8; s["webhooks_on"] = 0 leaves them out). Returns {"ok": n relays that
+        took it (+1 for Telegram, +1 per webhook), "relays": [...], "telegram": ..., "webhooks": [...]}.
+        `offers` = the alerts' offers, for the webhooks' JSON format."""
         s = s or self.get_settings()
         tg = bool(s.get("telegram") and s.get("telegram_ok"))
-        if not s["recipient_hex"] and not tg:
+        wh = bool(s.get("webhooks_on") and self.webhooks)
+        if not s["recipient_hex"] and not tg and not wh:
             raise ValueError("falta tu npub (o el bot de Telegram)")
         out = {"ok": 0, "relays": []}
         if s["recipient_hex"]:
@@ -464,35 +475,55 @@ class PriceAlert:
             out["telegram"] = {"ok": bool(ok), "msg": "ok" if ok else str(err or "")[:120]}
             out["ok"] += 1 if ok else 0
             self.log(f"telegram: {'ok' if ok else err}")
+        if wh:
+            c = self.ctx()
+            try:
+                res = self.webhooks.send(event, text, webhooks_mod.offers_json(offers, c["unit"], c["fee_rate"]))
+            except Exception as e:      # noqa: BLE001 - never stops the other channels
+                self.log(f"webhooks: {e}")
+                res = []
+            out["webhooks"] = [{k: r.get(k) for k in ("id", "name", "ok", "msg")} for r in res]
+            out["ok"] += sum(1 for r in res if r["ok"])
         return out
 
     def test(self, channel=None, recipient=None):
         """A test message. channel None = every channel set up; "nostr" = only the Nostr DM (to
-        `recipient` if given, else the saved npub, saved or not); "telegram" = only the bot."""
+        `recipient` if given, else the saved npub, saved or not); "telegram" = only the bot.
+        (Each webhook has its own test: test_webhook.)"""
         s = dict(self.get_settings())
         if channel == "nostr":
             pk = nostr.parse_pubkey(recipient) if recipient else s["recipient_hex"]
             if not pk:
                 raise ValueError("escribe tu npub para probar Nostr")
-            s.update(recipient_hex=pk, telegram=False)
+            s.update(recipient_hex=pk, telegram=False, webhooks_on=0)
             if not s.get("relays"):
                 raise ValueError("pon al menos un relay para probar Nostr")
         elif channel == "telegram":
             if not s.get("telegram_ok"):
                 raise ValueError("configura y guarda primero el bot de Telegram (token y chat id)")
-            s.update(recipient_hex="", telegram=True)
+            s.update(recipient_hex="", telegram=True, webhooks_on=0)
+        out = self.send(self.test_text(s), s, event="test")
+        with self.lock:
+            self.state["last"] = {"at": int(time.time()), "kind": "test", "ok": out["ok"],
+                                  "relays": out["relays"], "webhooks": out.get("webhooks") or []}
+            self._save()
+        return out
+
+    def test_text(self, s=None):
+        s = s or self.get_settings()
         c = self.ctx()
         pct = f"{float(c['fee_rate'] or 0) * 100:g}".replace(".", ",")
         text = "Prueba del MRR Command Center: así te llegarán los avisos de precio."
         if s["threshold"]:
             text += (f"\nTu umbral ahora: {_n(s['threshold'])} {c['unit']}/TH/día"
                      f" ({'con' if s['with_fee'] else 'sin'} el {pct} % de MRR).")
-        out = self.send(text, s)
-        with self.lock:
-            self.state["last"] = {"at": int(time.time()), "kind": "test", "ok": out["ok"],
-                                  "relays": out["relays"]}
-            self._save()
-        return out
+        return text
+
+    def test_webhook(self, hook):
+        """1.7.8: a test message to one webhook only (saved, or as typed in the form)."""
+        if not self.webhooks:
+            raise ValueError("sin webhooks en este panel")
+        return self.webhooks.test(hook, self.test_text())
 
     # --- one check
     def check(self, now=None):
@@ -548,14 +579,17 @@ class PriceAlert:
         if fresh:
             listed, more = fresh[:MAX_LISTED], max(0, len(fresh) - MAX_LISTED)
             try:
-                out = self.send(message(listed, s, c["unit"], c["fee_rate"], more), s)
+                out = self.send(message(listed, s, c["unit"], c["fee_rate"], more), s, offers=fresh)
             except Exception as e:      # noqa: BLE001
                 out = {"ok": 0, "relays": [], "error": str(e)[:160]}
             summary.update(ok=out["ok"], relays=out["relays"], rigs=[o["id"] for o in fresh])
+            if out.get("webhooks"):
+                summary["webhooks"] = out["webhooks"]
             if not out["ok"]:
                 # nobody took it: keep the old state so the same rigs are tried next time
                 new_state = {k: v for k, v in new_state.items() if k not in {o["id"] for o in fresh}}
-                summary["error"] = out.get("error") or "ningún relay lo aceptó"
+                summary["error"] = out.get("error") or ("ningún canal lo aceptó" if out.get("webhooks") or out.get("telegram")
+                                                        else "ningún relay lo aceptó")
         with self.lock:
             self.state["alerted"] = new_state
             if fresh or not self.state["last"] or self.state["last"].get("kind") != "check" \

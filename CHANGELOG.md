@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.7.8 (25 Dec 2026)
+
+- **Webhooks, a third channel for the notices.** Optional, like Telegram and Nostr: in the alerts
+  section, "Webhooks" takes up to 10 URLs, each with an optional name, an on/off switch, a format
+  and its own "Probar" (test) button with its last result. The format is detected from the URL or
+  chosen: ntfy (ntfy.sh or your own server; plain text with Title, Tags, Priority and Click
+  headers), Discord (`{"content": …}`, cut at 2000 characters) or JSON for anything else (`event`,
+  `title`, `text`, `offers` with each rig's id, name, price, TH/s, hours, region and MRR link,
+  `at`). Every notice goes to every enabled webhook: price alerts, manual rentals and extensions,
+  automatic rentals, the automatic ticket, PyBLØCK and P2Hash (or only the price alerts, if you
+  choose so). Any one channel is enough for the price alerts. Each webhook is sent once, in its
+  own thread, with an 8 s timeout and no redirects, so one that fails holds back nothing else;
+  the URL (which often carries a secret) is only sent to its own host and is masked everywhere
+  after saving.
+- **The rental audit no longer stops at the first rental it cannot reassign.** With an MRR API
+  key without the "rent" permission and several rentals on the same worker, MRR refused the
+  first change of pool user ("No Permission") and the whole pass stopped: the other rentals were
+  not updated, and a rental remembered earlier could be "measured" with the hashrate of every
+  rental on its worker (a 0.5 TH/s rental shown at 5875 %). Now each rental is handled on its
+  own, keeps its real worker (so it shows as "worker compartido", not measured), the card says
+  why, and a refused change is tried again at most once an hour. When the panel knows the key is
+  read-only (the packaged app reads its permissions when you link it), it does not try at all and
+  only shows a calm note suggesting `address.mrr{#rnid}`, and only when rentals share a worker.
+- **MRR's `{#rnid}` in the pool user.** Set the user of your MRR pool profile to
+  `address.mrr{#rnid}` and MRR puts each rental's number there: every rental arrives with its own
+  worker, the same one the panel would give it, without the panel changing anything (no "rent"
+  permission needed). The audit reads both the template and the value MRR returns; `{#rgid}`
+  (rig id) is understood too, and per-connection variables such as `{#tnid}` are measured
+  together as the one rental. Explained in the panel next to the worker note and the shared-
+  worker help.
+
 ## 1.7.7 (24 Dec 2026)
 
 - **The expected earnings no longer drop to 0 sats a day.** Some mempool builds for Bitcoin BLAKE2b

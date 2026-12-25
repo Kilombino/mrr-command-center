@@ -41,6 +41,10 @@ another one gets its pool user rewritten through the MRR API to
 that is already paid for; it never rents or extends anything. Work recorded
 before a rental got its own worker cannot be separated, so it is judged only
 from that moment on.
+
+Without that rewrite (an API key without the "rent" permission), the pool
+profile can say `<address>.mrr{#rnid}`: MRR's proxy puts the rental id there,
+so every rental already has its own worker (see resolve_user).
 """
 import contextlib
 import sys
@@ -74,7 +78,7 @@ DEFAULTS = {
 }
 
 _lock = threading.Lock()
-_status = {"ok": None, "at": 0, "error": None, "renamed": []}
+_status = {"ok": None, "at": 0, "error": None, "hint": None, "renamed": []}
 
 
 def settings(cfg):
@@ -128,6 +132,12 @@ class Audit:
         self.poll = 10
         self._last_prune = 0
         self._pools = {}             # rental id -> (read at, its first-priority pool): saves MRR calls
+        self._put_retry = {}         # 1.7.8: rental id -> (not before, reason) after MRR refused a rewrite
+        # 1.7.8: what the dashboard knows of the API key: rent_permission() -> True (Rent: Yes),
+        # False (Read / No: rewrites are not even tried) or None (unknown: try, back off an hour);
+        # has_switch False when audit.assign_workers cannot be turned off (the packaged app)
+        self.rent_permission = lambda: None
+        self.has_switch = True
         # 1.6.5: connections are opened per operation by many threads; a runtime recovery has to
         # wait until none is open (and hold new ones back) before it moves the files away.
         self._gate = threading.Condition()
@@ -337,9 +347,24 @@ class Audit:
         return work, shares, len(prev), (sum(vd) / len(vd) if vd else None), last
 
     def first_seen(self, worker, since):
+        names = list(worker) if isinstance(worker, (list, tuple, set)) else [worker]
+        if not names:
+            return None
         with self.db() as conn:
-            return conn.execute("SELECT MIN(ts) FROM samples WHERE worker = ? AND ts >= ?",
-                                (worker, int(since))).fetchone()[0]
+            return conn.execute("SELECT MIN(ts) FROM samples WHERE worker IN (%s) AND ts >= ?" % ",".join("?" * len(names)),
+                                (*names, int(since))).fetchone()[0]
+
+    def expand(self, worker, since=0):
+        """1.7.8: the names a pattern worker ("mrr123-{#tnid}") was seen under since `since`; a
+        plain worker is itself."""
+        if not is_pattern(worker):
+            return [worker]
+        head = worker.split("{#", 1)[0]
+        rx = pattern_re(worker)
+        with self.db() as conn:
+            rows = conn.execute("SELECT DISTINCT worker FROM samples WHERE ts >= ? AND substr(worker, 1, ?) = ?",
+                                (int(since), len(head), head)).fetchall()
+        return sorted(r[0] for r in rows if r[0] and rx.match(r[0])) or [worker]
 
     def analyse(self, rental, worker, observe_from, shared):
         now = time.time()
@@ -347,6 +372,9 @@ class Audit:
         end = rental["end_unix"]
         with self.db() as conn:
             oldest = conn.execute("SELECT MIN(ts) FROM samples").fetchone()[0] or now
+        label = worker
+        if is_pattern(worker):
+            worker = self.expand(worker, start)
         obs = observe_from or 0
         if obs:
             # After a worker change the rig needs a moment to reconnect under the new name.
@@ -378,7 +406,7 @@ class Audit:
         else:
             verdict = "ok"
         return {
-            "worker": worker if isinstance(worker, str) or worker is None else ",".join(worker), "shared": shared,
+            "worker": label if isinstance(label, str) or label is None else ",".join(label), "shared": shared,
             "observed_from": int(win_start), "partial": win_start > start + 2 * self.poll,
             "elapsed_h": elapsed / 3600, "delivered_th": delivered,
             "pct": delivered / promised * 100 if promised else None,
@@ -429,52 +457,101 @@ class Audit:
             return {r["rental_id"]: dict(r) for r in conn.execute("SELECT * FROM rental_worker")}
 
     def sync(self, api, rentals):
-        """Read each active rental's pool worker; give rentals that share one a worker of their own."""
+        """Read each active rental's pool worker; give rentals that share one a worker of their own.
+
+        1.7.8: one rental whose pool cannot be read or rewritten no longer stops the pass. Every
+        rental is remembered with the worker it really has (the old one when the rewrite failed),
+        so a worker shared by several rentals is never taken for one rental's own; the error goes
+        to the status, and a rental whose rewrite MRR refused for lack of permission (an API key
+        without "rent") is tried again at most once an hour."""
         pools = {}
+        errors = []                 # (rental id, message, permission refused)
         t = time.time()
         live = {str(r["id"]) for r in rentals}
         for rid in [k for k in self._pools if k not in live]:
             self._pools.pop(rid, None)
+        for rid in [k for k in self._put_retry if k not in live]:
+            self._put_retry.pop(rid, None)
         for r in rentals:
             rid = str(r["id"])
             hit = self._pools.get(rid)
             if hit and hit[1] and t - hit[0] < self.s["pool_refresh_seconds"]:
                 pools[rid] = hit[1]
                 continue
-            p = api.call("GET", f"/rental/{r['id']}/pool")
+            try:
+                p = api.call("GET", f"/rental/{r['id']}/pool")
+            except Exception as e:      # noqa: BLE001 - the others are still read
+                pools[rid] = hit[1] if hit else None     # what we read last, if anything
+                errors.append((rid, error_text(e), False))
+                continue
             top = sorted(p.get("pools") or [], key=lambda x: int(x.get("priority") or 0))
             pools[rid] = top[0] if top else None
             self._pools[rid] = (t, pools[rid])
 
-        def worker_of(pool):
-            user = (pool or {}).get("user") or ""
-            return user.split(".", 1)[1].strip() if "." in user else None
+        rigs = {str(r["id"]): (r.get("rig") or {}).get("id") if isinstance(r.get("rig"), dict) else r.get("rig_id")
+                for r in rentals}
+
+        def worker_of(rid, pool):
+            return split_user((pool or {}).get("user"), rid, rigs.get(rid))[1]
 
         count = {}
-        for pool in pools.values():
-            w = worker_of(pool)
+        for rid, pool in pools.items():
+            w = worker_of(rid, pool)
             count[w] = count.get(w, 0) + 1
         known = self.workers()
         now = int(time.time())
-        renamed = []
+        renamed, rows, moved = [], [], set()
+        try:
+            can_rent = self.rent_permission()
+        except Exception:       # noqa: BLE001
+            can_rent = None
+        read_only = 0               # rentals left on a shared worker because the key cannot rent
         for rid, pool in pools.items():
-            w = worker_of(pool)
-            addr = ((pool or {}).get("user") or "").split(".", 1)[0] or None
+            w = worker_of(rid, pool)
+            addr = split_user((pool or {}).get("user"), rid, rigs.get(rid))[0]
             obs = (known.get(rid) or {}).get("observe_from")
             if not pool and (known.get(rid) or {}).get("worker"):
                 # 1.6.7: MRR stops giving a rental's pool around its end; that is not "no worker":
                 # keep the one we know, or the finished rental is judged without it ("sin worker").
                 continue
+            kept = False
             if self.s["assign_workers"] and pool and (not w or count.get(w, 0) > 1):
                 want = f"{self.s['worker_prefix']}{rid}"
-                set_pool_user(api, rid, pool, addr, want)
-                self._pools[rid] = (t, dict(pool, user=f"{addr}.{want}"))
-                renamed.append({"rental": rid, "from": w, "to": want, "at": now})
-                w, obs = want, now
+                retry = self._put_retry.get(rid)
+                if can_rent is False:
+                    read_only += 1          # a read-only key: MRR would refuse, do not even ask
+                    kept = True
+                elif retry and t < retry[0]:
+                    errors.append((rid, retry[1], True))         # refused before: wait for the hour
+                    kept = True
+                else:
+                    try:
+                        set_pool_user(api, rid, pool, addr, want)
+                    except Exception as e:  # noqa: BLE001 - keep its worker, go on with the others
+                        msg, perm = error_text(e), is_permission_error(e)
+                        if perm:
+                            self._put_retry[rid] = (t + PERMISSION_RETRY_S, msg)
+                        errors.append((rid, msg, perm))
+                        kept = True
+                    else:
+                        self._put_retry.pop(rid, None)
+                        self._pools[rid] = (t, dict(pool, user=f"{addr}.{want}"))
+                        renamed.append({"rental": rid, "from": w, "to": want, "at": now})
+                        moved.add(w)
+                        w, obs = want, now
+            rows.append([rid, w, obs, addr, pool, kept])
+        for row in rows:
+            rid, w, obs, addr, pool, kept = row
+            if kept and w in moved and count.get(w, 0) > 1:
+                # the others left this worker just now: until their rigs reconnect under their new
+                # names its shares are still mixed, so judge it from a little later
+                obs = now + RECONNECT_S
             self.remember(rid, w, obs, addr, now, pool)
         self.track(api, rentals, now)
         with _lock:
-            _status.update(ok=True, at=now, error=None, renamed=(_status["renamed"] + renamed)[-20:])
+            _status.update(ok=True, at=now, error=sync_error(errors, self.s["worker_prefix"], self.has_switch),
+                           hint=read_only_hint(self.s["worker_prefix"]) if read_only else None,
+                           renamed=(_status["renamed"] + renamed)[-20:])
         return renamed
 
     # ------------------------------------------------------------------ history and favourites
@@ -505,9 +582,16 @@ class Audit:
                 # A rental that MRR's list left out once (a glitch, the rate limit) was taken
                 # for finished: drop it from the history as soon as it shows up running again.
                 conn.execute("DELETE FROM history WHERE rental_id IN (%s)" % ",".join("?" * len(live)), list(live))
+        workers = self.workers()
+        live_w = {}
+        for rid in live:
+            w = (workers.get(rid) or {}).get("worker")
+            if w:
+                live_w[w] = live_w.get(w, 0) + 1
         for d in gone:
             try:
-                self.finish(api, d, now)
+                # 1.7.8: still sharing its worker with a running rental = it cannot be judged alone
+                self.finish(api, d, now, shared=bool(live_w.get((workers.get(d["id"]) or {}).get("worker"))))
             except Exception:
                 continue        # try again on the next pass
             with self.db() as conn:
@@ -516,7 +600,7 @@ class Audit:
             conn.execute("DELETE FROM history WHERE finished < ?", (now - int(self.s["history_days"] * 86400),))
             conn.execute("DELETE FROM ticket_marks WHERE at < ?", (now - int((self.s["history_days"] + 2) * 86400),))
 
-    def finish(self, api, d, now):
+    def finish(self, api, d, now, shared=False):
         import mrr_bot
         full = api.call("GET", f"/rental/{d['id']}", priority="low")   # finished: no hurry, retried next pass
         if not full.get("ended") and int(d.get("end_unix") or 0) > now + 300:
@@ -533,7 +617,7 @@ class Audit:
             pass
         k = self.workers().get(d["id"]) or {}
         w = k.get("worker")
-        a = self.analyse(d, w, k.get("observe_from"), False) if w else None
+        a = self.analyse(d, w, k.get("observe_from"), shared) if w else None
         price = full.get("price") or {}
         row = (d["id"], d["rig_id"], d["rig_name"], d["start_unix"], d["end_unix"], d["advertised_th"],
                mrr_bot.to_th(avg) if avg else None, a and a["delivered_th"], a and a["pct"],
@@ -809,9 +893,16 @@ class Audit:
                         "left_h": r.get("left_h"), "address": k.get("address"), "analysis": a,
                         "length_h": r.get("length_h"), "max_h": r.get("maxhours"), "extensions": r.get("extensions")})
         workers = sorted({x["analysis"]["worker"] for x in out if x["analysis"]})
+        names = {w: self.expand(w, time.time() - self.s["series_hours"] * 3600) for w in workers}
+        ser = self.series(sorted({n for ns in names.values() for n in ns}))
+        for w, ns in names.items():
+            if is_pattern(w):       # one line per rental: its connections added up
+                parts = [ser["series"][n] for n in ns if n in ser["series"]]
+                if parts:
+                    ser["series"][w] = [round(sum(v), 3) for v in zip(*parts)]
         with _lock:
             st = dict(_status)
-        return {"rentals": out, "series": self.series(workers), "sync": st,
+        return {"rentals": out, "series": ser, "sync": st,
                 "assign_workers": bool(self.s["assign_workers"]), "sigma": self.s["sigma"]}
 
 
@@ -854,6 +945,112 @@ def top_pool(api, rid):
     p = api.call("GET", f"/rental/{rid}/pool")
     top = sorted(p.get("pools") or [], key=lambda x: int(x.get("priority") or 0))
     return top[0] if top else None
+
+
+# 1.7.8: MRR's variables in a pool's worker name, password or user ("Worker name variables" in
+# its help center): its proxy replaces them before it logs in to your pool. {#rnid} (the rental
+# id) and {#rgid} (the rig id) are the same on every connection of a rental, so they are replaced
+# here too; GET /rental/<id>/pool may give the template or the value. The others change from one
+# connection to the next ({#tnid} thread 1..n, {#sidx} MRR server, {#ccid}/{#ssid} connection,
+# {#wname} the owner's name for the rig), so a worker with them is a pattern that the gateway
+# sees under several names, measured together.
+MRR_VAR = re.compile(r"\{\s*#\s*([a-z]+)\s*\}", re.I)
+CONN_VARS = {"tnid": r"\d+", "sidx": r"\d+", "ccid": r"\d+", "ssid": r"[0-9A-Za-z_-]+", "wname": r"[^\s.]*"}
+
+
+def resolve_user(user, rental_id=None, rig_id=None):
+    """A rental's pool user with {#rnid} and {#rgid} replaced (any case, spaces inside the braces
+    allowed) and the per-connection variables written the one way ("{#tnid}")."""
+    def sub(m):
+        k = m.group(1).lower()
+        if k == "rnid" and rental_id not in (None, ""):
+            return str(rental_id)
+        if k == "rgid" and rig_id not in (None, ""):
+            return str(rig_id)
+        if k in CONN_VARS:
+            return "{#" + k + "}"
+        return m.group(0)
+    return MRR_VAR.sub(sub, str(user or "")).strip()
+
+
+def split_user(user, rental_id=None, rig_id=None):
+    """(address, worker) of a rental's pool user: the worker is what follows the first dot."""
+    user = resolve_user(user, rental_id, rig_id)
+    if "." not in user:
+        return user or None, None
+    addr, w = user.split(".", 1)
+    return addr.strip() or None, w.strip() or None
+
+
+def is_pattern(worker):
+    return isinstance(worker, str) and "{#" in worker
+
+
+def pattern_re(worker):
+    """The regular expression of the worker names a pattern worker shows up under."""
+    out, pos = [], 0
+    for m in re.finditer(r"\{#([a-z]+)\}", worker):
+        out.append(re.escape(worker[pos:m.start()]))
+        out.append(CONN_VARS.get(m.group(1), re.escape(m.group(0))))
+        pos = m.end()
+    out.append(re.escape(worker[pos:]))
+    return re.compile("^" + "".join(out) + "$")
+
+
+PERMISSION_RETRY_S = 3600       # a rewrite refused for lack of permission is tried again after this
+RECONNECT_S = 600               # how long rigs take to show up under a new worker
+
+
+def error_text(e):
+    """MRR's own words for an error when it gave them (MRRError.message()), else the exception."""
+    msg = None
+    try:
+        msg = e.message() if callable(getattr(e, "message", None)) else None
+    except Exception:       # noqa: BLE001
+        msg = None
+    return str(msg or e or type(e).__name__)[:160]
+
+
+def is_permission_error(e):
+    """MRR refused because the API key lacks a permission:
+    {"permission": "rent", "message": "No Permission - rental/471"} (or HTTP 403)."""
+    data = getattr(e, "data", None)
+    if isinstance(data, dict) and data.get("permission"):
+        return True
+    if getattr(e, "http", None) == 403:
+        return True
+    return "no permission" in error_text(e).lower()
+
+
+def sync_error(errors, prefix="mrr", switch=True):
+    """The status line of a pass that had errors (None = none), in Spanish like the panel.
+    `switch` False: audit.assign_workers cannot be turned off here, so it is not suggested."""
+    if not errors:
+        return None
+    n = len({rid for rid, _, _ in errors})
+    if any(perm for _, _, perm in errors):
+        if not switch:
+            return (f"no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler;"
+                    f" pon el worker en MRR como address.{prefix}{{#rnid}}")
+        return (f"no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler;"
+                f" desactiva «asignar workers» (audit.assign_workers) o pon el worker en MRR como address.{prefix}{{#rnid}}")
+    first = errors[0][1]
+    return f"no se pudo leer o asignar el worker de {n} alquiler(es): {first}"
+
+
+def read_only_hint(prefix="mrr"):
+    """1.7.8: the calm note when the key is read-only and some rentals share a worker."""
+    return (f"Tu clave API es de solo lectura: para medir cada alquiler por separado,"
+            f" pon en MRR el worker como address.{prefix}{{#rnid}}")
+
+
+def rent_permission(cfg):
+    """True / False from the key permissions MRR gave when the key was linked (config.json
+    api_permissions, the packaged app), None when they are not known."""
+    perms = (cfg or {}).get("api_permissions") or {}
+    if not isinstance(perms, dict) or "rent" not in perms:
+        return None
+    return str(perms.get("rent")).lower() == "yes"
 
 
 def set_pool_user(api, rid, pool, address, worker):
