@@ -119,6 +119,18 @@ the rewrite (an API key without the "rent" permission answers `No Permission`), 
 keeps its worker and stays `worker compartido`, the other rentals are still handled, the
 card says why, and that rental is tried again at most once an hour.
 
+**Without write permission: `{#rnid}`.** MRR's proxy replaces variables in the pool user
+before it logs in to your gateway, so a pool profile whose user is
+`<address>.mrr{#rnid}` gives every rental its own worker, `mrr<rental id>` (the same name
+the dashboard would give it), with no rewrite at all: it works with a read-only API key
+and for rentals made on MRR's site. `GET /rental/<id>/pool` may return the template or the
+value; the audit accepts both (any case, spaces inside the braces allowed). `{#rgid}` (the
+rig id) is replaced as well. The per-connection variables (`{#tnid}` thread, `{#sidx}`,
+`{#ccid}`, `{#ssid}`, `{#wname}`) make one rental show up under several worker names, e.g.
+`mrr{#rnid}-{#tnid}` as `mrr123-1`, `mrr123-2`…; those names are measured together as
+that rental. A worker made only of per-connection variables is still shared between
+rentals.
+
 Known limit: a connection that opens and closes between two polls (10 s) is not
 counted, so the gateway figure can read slightly low for rigs that reconnect very often.
 
@@ -542,7 +554,7 @@ Keys marked *market* decide which rigs the market card lists (and the upstream b
 | `price_alert.interval_min` | 5 | minutes between checks |
 | `price_alert.relays` | relay.kilombino.com, nos.lol, relay.primal.net | where the messages go (plus your kind 10050 inbox relays) |
 | `audit.enabled` | true | record gateway samples and show the rental audit |
-| `audit.assign_workers` | false | give each active rental its own worker through the MRR API |
+| `audit.assign_workers` | false | give each active rental its own worker through the MRR API (needs the "rent" permission; without it, use `address.mrr{#rnid}` in the pool profile) |
 | `audit.worker_prefix` | `mrr` | worker name = prefix + rental id |
 | `audit.sigma` | 3 | standard deviations before calling a rental short |
 | `audit.retention_days` | 7 | how long gateway samples are kept in `audit.db` |

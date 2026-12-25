@@ -566,7 +566,7 @@
  "esperando": "wartet",
  "worker compartido": "geteilter Worker",
  "sin worker": "kein Worker",
- "Varios alquileres usan el mismo worker y no se pueden separar. Activa audit.assign_workers o dale un worker distinto a cada uno.": "Mehrere Mieten nutzen denselben Worker und lassen sich nicht trennen. Aktiviere audit.assign_workers oder gib jeder einen eigenen Worker.",
+ "Varios alquileres usan el mismo worker y no se pueden separar. Activa audit.assign_workers o dale un worker distinto a cada uno: en tu perfil de pool de MRR, address.mrr{#rnid} (MRR pone el número de cada alquiler; no hace falta permiso de alquiler).": "Mehrere Mieten nutzen denselben Worker und lassen sich nicht trennen. Aktiviere audit.assign_workers oder gib jeder einen eigenen Worker: in deinem MRR-Pool-Profil address.mrr{#rnid} (MRR setzt die Nummer jeder Miete ein; keine Miet-Berechtigung nötig).",
  "Aún no hay exposición suficiente para juzgar (menos de 10 shares esperadas).": "Noch nicht genug Daten für ein Urteil (weniger als 10 erwartete Shares).",
  "El gateway todavía no ha visto este worker.": "Das Gateway hat diesen Worker noch nicht gesehen.",
  "auditoría: aún sin worker conocido": "Prüfung: noch kein bekannter Worker",
@@ -1169,5 +1169,7 @@
  "Guardado ✓": "Gespeichert ✓",
  "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Ungespeicherte Änderungen: sie werden simuliert, aber erst gespeichert, wenn du Speichern drückst",
  "no se pudo leer o asignar el worker de {n} alquiler(es): {first}": "Worker von {n} Miete(n) konnte nicht gelesen oder zugewiesen werden: {first}",
- "no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler; desactiva «asignar workers» (audit.assign_workers) o pon el worker en MRR como address.{prefix}{#rnid}": "Worker konnte {n} Miete(n) nicht zugewiesen werden: Der API-Schlüssel hat keine Miet-Berechtigung; schalte „Worker zuweisen“ (audit.assign_workers) aus oder trage den Worker in MRR als address.{prefix}{#rnid} ein"
+ "no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler; desactiva «asignar workers» (audit.assign_workers) o pon el worker en MRR como address.{prefix}{#rnid}": "Worker konnte {n} Miete(n) nicht zugewiesen werden: Der API-Schlüssel hat keine Miet-Berechtigung; schalte „Worker zuweisen“ (audit.assign_workers) aus oder trage den Worker in MRR als address.{prefix}{#rnid} ein",
+ "Sin permiso de alquiler en la clave API, o para los alquileres hechos en la web de MRR: pon en tu perfil de pool de MRR el usuario address.mrr{#rnid}. MRR cambia {#rnid} por el número de cada alquiler, así que cada uno llega con su propio worker sin que el panel tenga que cambiar nada.": "Ohne Miet-Berechtigung des API-Schlüssels oder für Mieten auf der MRR-Website: Trage in deinem MRR-Pool-Profil den Benutzer address.mrr{#rnid} ein. MRR ersetzt {#rnid} durch die Nummer jeder Miete, so kommt jede mit ihrem eigenen Worker an, ohne dass das Panel etwas ändern muss.",
+ "Los de worker compartido no se miden: pon en tu perfil de pool de MRR el usuario {user} y MRR le dará a cada alquiler su número como worker.": "Mieten mit geteiltem Worker werden nicht gemessen: Trage in deinem MRR-Pool-Profil den Benutzer {user} ein, dann gibt MRR jeder Miete ihre Nummer als Worker."
 }

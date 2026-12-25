@@ -566,7 +566,7 @@
  "esperando": "waiting",
  "worker compartido": "shared worker",
  "sin worker": "no worker",
- "Varios alquileres usan el mismo worker y no se pueden separar. Activa audit.assign_workers o dale un worker distinto a cada uno.": "Several rentals use the same worker and cannot be told apart. Turn on audit.assign_workers or give each one its own worker.",
+ "Varios alquileres usan el mismo worker y no se pueden separar. Activa audit.assign_workers o dale un worker distinto a cada uno: en tu perfil de pool de MRR, address.mrr{#rnid} (MRR pone el número de cada alquiler; no hace falta permiso de alquiler).": "Several rentals use the same worker and cannot be told apart. Turn on audit.assign_workers or give each one its own worker: in your MRR pool profile, address.mrr{#rnid} (MRR puts in each rental's number; no rent permission needed).",
  "Aún no hay exposición suficiente para juzgar (menos de 10 shares esperadas).": "Not enough exposure yet to judge (fewer than 10 expected shares).",
  "El gateway todavía no ha visto este worker.": "The gateway has not seen this worker yet.",
  "auditoría: aún sin worker conocido": "audit: no known worker yet",
@@ -1169,5 +1169,7 @@
  "Guardado ✓": "Saved ✓",
  "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Unsaved changes: they are simulated, not saved until you press Save",
  "no se pudo leer o asignar el worker de {n} alquiler(es): {first}": "could not read or assign the worker of {n} rental(s): {first}",
- "no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler; desactiva «asignar workers» (audit.assign_workers) o pon el worker en MRR como address.{prefix}{#rnid}": "could not assign a worker to {n} rental(s): the API key has no rent permission; turn off “assign workers” (audit.assign_workers) or set the worker in MRR as address.{prefix}{#rnid}"
+ "no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler; desactiva «asignar workers» (audit.assign_workers) o pon el worker en MRR como address.{prefix}{#rnid}": "could not assign a worker to {n} rental(s): the API key has no rent permission; turn off “assign workers” (audit.assign_workers) or set the worker in MRR as address.{prefix}{#rnid}",
+ "Sin permiso de alquiler en la clave API, o para los alquileres hechos en la web de MRR: pon en tu perfil de pool de MRR el usuario address.mrr{#rnid}. MRR cambia {#rnid} por el número de cada alquiler, así que cada uno llega con su propio worker sin que el panel tenga que cambiar nada.": "Without rent permission on the API key, or for rentals made on MRR's site: set the user of your MRR pool profile to address.mrr{#rnid}. MRR replaces {#rnid} with each rental's number, so every rental arrives with its own worker without the panel having to change anything.",
+ "Los de worker compartido no se miden: pon en tu perfil de pool de MRR el usuario {user} y MRR le dará a cada alquiler su número como worker.": "Rentals on a shared worker are not measured: set the user of your MRR pool profile to {user} and MRR will give each rental its number as worker."
 }

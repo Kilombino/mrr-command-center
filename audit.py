@@ -41,6 +41,10 @@ another one gets its pool user rewritten through the MRR API to
 that is already paid for; it never rents or extends anything. Work recorded
 before a rental got its own worker cannot be separated, so it is judged only
 from that moment on.
+
+Without that rewrite (an API key without the "rent" permission), the pool
+profile can say `<address>.mrr{#rnid}`: MRR's proxy puts the rental id there,
+so every rental already has its own worker (see resolve_user).
 """
 import contextlib
 import sys
@@ -338,9 +342,24 @@ class Audit:
         return work, shares, len(prev), (sum(vd) / len(vd) if vd else None), last
 
     def first_seen(self, worker, since):
+        names = list(worker) if isinstance(worker, (list, tuple, set)) else [worker]
+        if not names:
+            return None
         with self.db() as conn:
-            return conn.execute("SELECT MIN(ts) FROM samples WHERE worker = ? AND ts >= ?",
-                                (worker, int(since))).fetchone()[0]
+            return conn.execute("SELECT MIN(ts) FROM samples WHERE worker IN (%s) AND ts >= ?" % ",".join("?" * len(names)),
+                                (*names, int(since))).fetchone()[0]
+
+    def expand(self, worker, since=0):
+        """1.7.8: the names a pattern worker ("mrr123-{#tnid}") was seen under since `since`; a
+        plain worker is itself."""
+        if not is_pattern(worker):
+            return [worker]
+        head = worker.split("{#", 1)[0]
+        rx = pattern_re(worker)
+        with self.db() as conn:
+            rows = conn.execute("SELECT DISTINCT worker FROM samples WHERE ts >= ? AND substr(worker, 1, ?) = ?",
+                                (int(since), len(head), head)).fetchall()
+        return sorted(r[0] for r in rows if r[0] and rx.match(r[0])) or [worker]
 
     def analyse(self, rental, worker, observe_from, shared):
         now = time.time()
@@ -348,6 +367,9 @@ class Audit:
         end = rental["end_unix"]
         with self.db() as conn:
             oldest = conn.execute("SELECT MIN(ts) FROM samples").fetchone()[0] or now
+        label = worker
+        if is_pattern(worker):
+            worker = self.expand(worker, start)
         obs = observe_from or 0
         if obs:
             # After a worker change the rig needs a moment to reconnect under the new name.
@@ -379,7 +401,7 @@ class Audit:
         else:
             verdict = "ok"
         return {
-            "worker": worker if isinstance(worker, str) or worker is None else ",".join(worker), "shared": shared,
+            "worker": label if isinstance(label, str) or label is None else ",".join(label), "shared": shared,
             "observed_from": int(win_start), "partial": win_start > start + 2 * self.poll,
             "elapsed_h": elapsed / 3600, "delivered_th": delivered,
             "pct": delivered / promised * 100 if promised else None,
@@ -461,20 +483,22 @@ class Audit:
             pools[rid] = top[0] if top else None
             self._pools[rid] = (t, pools[rid])
 
-        def worker_of(pool):
-            user = (pool or {}).get("user") or ""
-            return user.split(".", 1)[1].strip() if "." in user else None
+        rigs = {str(r["id"]): (r.get("rig") or {}).get("id") if isinstance(r.get("rig"), dict) else r.get("rig_id")
+                for r in rentals}
+
+        def worker_of(rid, pool):
+            return split_user((pool or {}).get("user"), rid, rigs.get(rid))[1]
 
         count = {}
-        for pool in pools.values():
-            w = worker_of(pool)
+        for rid, pool in pools.items():
+            w = worker_of(rid, pool)
             count[w] = count.get(w, 0) + 1
         known = self.workers()
         now = int(time.time())
         renamed, rows, moved = [], [], set()
         for rid, pool in pools.items():
-            w = worker_of(pool)
-            addr = ((pool or {}).get("user") or "").split(".", 1)[0] or None
+            w = worker_of(rid, pool)
+            addr = split_user((pool or {}).get("user"), rid, rigs.get(rid))[0]
             obs = (known.get(rid) or {}).get("observe_from")
             if not pool and (known.get(rid) or {}).get("worker"):
                 # 1.6.7: MRR stops giving a rental's pool around its end; that is not "no worker":
@@ -855,9 +879,16 @@ class Audit:
                         "left_h": r.get("left_h"), "address": k.get("address"), "analysis": a,
                         "length_h": r.get("length_h"), "max_h": r.get("maxhours"), "extensions": r.get("extensions")})
         workers = sorted({x["analysis"]["worker"] for x in out if x["analysis"]})
+        names = {w: self.expand(w, time.time() - self.s["series_hours"] * 3600) for w in workers}
+        ser = self.series(sorted({n for ns in names.values() for n in ns}))
+        for w, ns in names.items():
+            if is_pattern(w):       # one line per rental: its connections added up
+                parts = [ser["series"][n] for n in ns if n in ser["series"]]
+                if parts:
+                    ser["series"][w] = [round(sum(v), 3) for v in zip(*parts)]
         with _lock:
             st = dict(_status)
-        return {"rentals": out, "series": self.series(workers), "sync": st,
+        return {"rentals": out, "series": ser, "sync": st,
                 "assign_workers": bool(self.s["assign_workers"]), "sigma": self.s["sigma"]}
 
 
@@ -900,6 +931,56 @@ def top_pool(api, rid):
     p = api.call("GET", f"/rental/{rid}/pool")
     top = sorted(p.get("pools") or [], key=lambda x: int(x.get("priority") or 0))
     return top[0] if top else None
+
+
+# 1.7.8: MRR's variables in a pool's worker name, password or user ("Worker name variables" in
+# its help center): its proxy replaces them before it logs in to your pool. {#rnid} (the rental
+# id) and {#rgid} (the rig id) are the same on every connection of a rental, so they are replaced
+# here too; GET /rental/<id>/pool may give the template or the value. The others change from one
+# connection to the next ({#tnid} thread 1..n, {#sidx} MRR server, {#ccid}/{#ssid} connection,
+# {#wname} the owner's name for the rig), so a worker with them is a pattern that the gateway
+# sees under several names, measured together.
+MRR_VAR = re.compile(r"\{\s*#\s*([a-z]+)\s*\}", re.I)
+CONN_VARS = {"tnid": r"\d+", "sidx": r"\d+", "ccid": r"\d+", "ssid": r"[0-9A-Za-z_-]+", "wname": r"[^\s.]*"}
+
+
+def resolve_user(user, rental_id=None, rig_id=None):
+    """A rental's pool user with {#rnid} and {#rgid} replaced (any case, spaces inside the braces
+    allowed) and the per-connection variables written the one way ("{#tnid}")."""
+    def sub(m):
+        k = m.group(1).lower()
+        if k == "rnid" and rental_id not in (None, ""):
+            return str(rental_id)
+        if k == "rgid" and rig_id not in (None, ""):
+            return str(rig_id)
+        if k in CONN_VARS:
+            return "{#" + k + "}"
+        return m.group(0)
+    return MRR_VAR.sub(sub, str(user or "")).strip()
+
+
+def split_user(user, rental_id=None, rig_id=None):
+    """(address, worker) of a rental's pool user: the worker is what follows the first dot."""
+    user = resolve_user(user, rental_id, rig_id)
+    if "." not in user:
+        return user or None, None
+    addr, w = user.split(".", 1)
+    return addr.strip() or None, w.strip() or None
+
+
+def is_pattern(worker):
+    return isinstance(worker, str) and "{#" in worker
+
+
+def pattern_re(worker):
+    """The regular expression of the worker names a pattern worker shows up under."""
+    out, pos = [], 0
+    for m in re.finditer(r"\{#([a-z]+)\}", worker):
+        out.append(re.escape(worker[pos:m.start()]))
+        out.append(CONN_VARS.get(m.group(1), re.escape(m.group(0))))
+        pos = m.end()
+    out.append(re.escape(worker[pos:]))
+    return re.compile("^" + "".join(out) + "$")
 
 
 PERMISSION_RETRY_S = 3600       # a rewrite refused for lack of permission is tried again after this

@@ -271,7 +271,8 @@ def parse_clients(html, own_addresses, sources=None, own_workers=None, own_uas=N
         rej = re.match(r"([\d.]+[KMGTPE]?)\s*\((\d+)\)\s*([\d.]+)%", strip_tags(cells[7]))
         hr = strip_tags(cells[8])
         hr_m = re.match(r"(.*?h/s)\s*\(([\d.]+)s\)", hr, re.I)
-        if not entry["label"] and re.fullmatch(re.escape(AUDIT_PREFIX[0]) + r"\d+", worker or ""):
+        # (1.7.8: also mrr<id>-<thread> and the like, from MRR's {#rnid}-{#tnid} worker variables)
+        if not entry["label"] and re.fullmatch(re.escape(AUDIT_PREFIX[0]) + r"\d+(?:[-_][0-9A-Za-z_-]*)?", worker or ""):
             entry["label"] = "MRR proxy"   # worker given by the audit; the proxies' rDNS is not always set
         if not entry["label"] and re.fullmatch(re.escape(PYB_PREFIX[0]) + r"[0-9a-f]{6}", worker or ""):
             entry["label"] = "PyBLOCK rental"   # worker given to PyBLØCK orders made here
@@ -1311,9 +1312,10 @@ def other_rentals():
     with what the gateway gets now and, by shares, over the last hour."""
     clients = gateway_clients()
     mrr_re = re.compile(re.escape(AUDIT_PREFIX[0]) + r"\d+$")
-    known = set()
+    known, pats = set(), []
     if AUDIT[0]:
         known |= {w.get("worker") for w in AUDIT[0].workers().values() if w.get("worker")}
+        pats = [audit_mod.pattern_re(w) for w in known if audit_mod.is_pattern(w)]   # 1.7.8: {#tnid} & co.
     if PYB[0]:
         with PYB[0].lock:
             for o in PYB[0].state["orders"]:
@@ -1326,7 +1328,7 @@ def other_rentals():
         if not cl.get("subscribed") or not (lab.endswith(" rental") or cl.get("own_miner")):
             continue
         w = cl.get("worker") or ""
-        if (w and (w in known or mrr_re.match(w))) or re.fullmatch(re.escape(PYB_PREFIX[0]) + r"[0-9a-f]{6}", w):
+        if (w and (w in known or mrr_re.match(w) or any(p.match(w) for p in pats))) or re.fullmatch(re.escape(PYB_PREFIX[0]) + r"[0-9a-f]{6}", w):
             continue
         if re.fullmatch(re.escape(P2H_PREFIX[0]) + r"[0-9a-f]{6}", w) or audit_mod.sample_key(cl) in known:
             continue      # a P2Hash rental of the panel, or a PyBLØCK order measured by its address
