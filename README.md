@@ -117,7 +117,10 @@ paid for; it never rents or extends. Rigs reconnect within a minute. Work from b
 the change cannot be split, so the rental is judged from that moment on. If MRR refuses
 the rewrite (an API key without the "rent" permission answers `No Permission`), the rental
 keeps its worker and stays `worker compartido`, the other rentals are still handled, the
-card says why, and that rental is tried again at most once an hour.
+card says why, and that rental is tried again at most once an hour. When the key's
+permissions are known (`api_permissions` in config.json, saved when the packaged app links
+a key) and Rent is not Yes, no rewrite is even tried: the card only notes, calmly, that the
+key is read-only and that `address.mrr{#rnid}` in MRR separates the rentals.
 
 **Without write permission: `{#rnid}`.** MRR's proxy replaces variables in the pool user
 before it logs in to your gateway, so a pool profile whose user is

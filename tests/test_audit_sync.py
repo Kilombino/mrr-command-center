@@ -189,6 +189,60 @@ class SharedNeverMeasured(unittest.TestCase):
         self.assertEqual(h[0]["verdict"], "shared")
 
 
+class KnownPermissions(unittest.TestCase):
+    """The packaged app knows the key's permissions (api_permissions from MRR's /whoami)."""
+
+    def setUp(self):
+        audit_mod._status.update(ok=None, at=0, error=None, hint=None, renamed=[])
+        self.au = audit_mod.Audit(tempfile.mkdtemp(), {"audit": {"db": "audit.db", "assign_workers": True}})
+        self.au.track = lambda *a, **k: None
+
+    def test_rent_permission_from_config(self):
+        self.assertIsNone(audit_mod.rent_permission({}))
+        self.assertIsNone(audit_mod.rent_permission({"api_permissions": {"withdraw": "no"}}))
+        self.assertTrue(audit_mod.rent_permission({"api_permissions": {"rent": "Yes"}}))
+        self.assertFalse(audit_mod.rent_permission({"api_permissions": {"rent": "read"}}))
+        self.assertFalse(audit_mod.rent_permission({"api_permissions": {"rent": "no"}}))
+
+    def test_read_only_key_never_puts_and_only_hints(self):
+        self.au.rent_permission = lambda: False
+        self.au.has_switch = False
+        api = FakeApi(IDS)
+        self.au.sync(api, [{"id": r} for r in IDS])
+        self.assertEqual(api.puts, [])
+        self.assertIsNone(audit_mod._status["error"])
+        self.assertEqual(audit_mod._status["hint"], "Tu clave API es de solo lectura: para medir cada alquiler por"
+                         " separado, pon en MRR el worker como address.mrr{#rnid}")
+        self.assertEqual({w["worker"] for w in self.au.workers().values()}, {"shared"})
+        v = self.au.view([rental(r) for r in IDS])
+        self.assertTrue(all(x["analysis"]["shared"] for x in v["rentals"]))
+
+    def test_read_only_key_no_hint_when_nothing_is_shared(self):
+        self.au.rent_permission = lambda: False
+        api = FakeApi(IDS[:3], worker="mrr{#rnid}")
+        self.au.sync(api, [{"id": r} for r in IDS[:3]])
+        self.assertEqual(api.puts, [])
+        self.assertIsNone(audit_mod._status["hint"])
+        self.assertIsNone(audit_mod._status["error"])
+
+    def test_rent_yes_rewrites(self):
+        self.au.rent_permission = lambda: True
+        api = FakeApi(IDS[:2], refuse=[])
+        self.assertEqual(len(self.au.sync(api, [{"id": r} for r in IDS[:2]])), 2)
+        self.assertIsNone(audit_mod._status["hint"])
+
+    def test_unknown_permission_tries_then_backs_off(self):
+        self.au.has_switch = False          # packaged: assign_workers cannot be turned off
+        api = FakeApi(IDS[:2])
+        self.au.sync(api, [{"id": r} for r in IDS[:2]])
+        self.au.sync(api, [{"id": r} for r in IDS[:2]])
+        self.assertEqual(len(api.puts), 2)
+        err = audit_mod._status["error"]
+        self.assertIn("pon el worker en MRR como address.mrr{#rnid}", err)
+        self.assertNotIn("desactiva", err)
+        self.assertNotIn("asignar workers", err)
+
+
 class Errors(unittest.TestCase):
     def test_permission_detection(self):
         self.assertTrue(audit_mod.is_permission_error(no_permission("1")))

@@ -2297,6 +2297,8 @@ def main():
     a = audit_mod.settings(c)
     if a["enabled"]:
         AUDIT[0] = audit_mod.Audit(HERE, c)
+        AUDIT[0].rent_permission = lambda: audit_mod.rent_permission(cfg())   # 1.7.8: no rewrites with a Read key
+        AUDIT[0].has_switch = not _is_packaged()
         AUDIT_PREFIX[0] = a["worker_prefix"]
         if c.get("api_key") and c.get("api_secret"):
             threading.Thread(target=audit_mod.sync_loop, daemon=True,

@@ -78,7 +78,7 @@ DEFAULTS = {
 }
 
 _lock = threading.Lock()
-_status = {"ok": None, "at": 0, "error": None, "renamed": []}
+_status = {"ok": None, "at": 0, "error": None, "hint": None, "renamed": []}
 
 
 def settings(cfg):
@@ -133,6 +133,11 @@ class Audit:
         self._last_prune = 0
         self._pools = {}             # rental id -> (read at, its first-priority pool): saves MRR calls
         self._put_retry = {}         # 1.7.8: rental id -> (not before, reason) after MRR refused a rewrite
+        # 1.7.8: what the dashboard knows of the API key: rent_permission() -> True (Rent: Yes),
+        # False (Read / No: rewrites are not even tried) or None (unknown: try, back off an hour);
+        # has_switch False when audit.assign_workers cannot be turned off (the packaged app)
+        self.rent_permission = lambda: None
+        self.has_switch = True
         # 1.6.5: connections are opened per operation by many threads; a runtime recovery has to
         # wait until none is open (and hold new ones back) before it moves the files away.
         self._gate = threading.Condition()
@@ -496,6 +501,11 @@ class Audit:
         known = self.workers()
         now = int(time.time())
         renamed, rows, moved = [], [], set()
+        try:
+            can_rent = self.rent_permission()
+        except Exception:       # noqa: BLE001
+            can_rent = None
+        read_only = 0               # rentals left on a shared worker because the key cannot rent
         for rid, pool in pools.items():
             w = worker_of(rid, pool)
             addr = split_user((pool or {}).get("user"), rid, rigs.get(rid))[0]
@@ -508,7 +518,10 @@ class Audit:
             if self.s["assign_workers"] and pool and (not w or count.get(w, 0) > 1):
                 want = f"{self.s['worker_prefix']}{rid}"
                 retry = self._put_retry.get(rid)
-                if retry and t < retry[0]:
+                if can_rent is False:
+                    read_only += 1          # a read-only key: MRR would refuse, do not even ask
+                    kept = True
+                elif retry and t < retry[0]:
                     errors.append((rid, retry[1], True))         # refused before: wait for the hour
                     kept = True
                 else:
@@ -536,7 +549,8 @@ class Audit:
             self.remember(rid, w, obs, addr, now, pool)
         self.track(api, rentals, now)
         with _lock:
-            _status.update(ok=True, at=now, error=sync_error(errors, self.s["worker_prefix"]),
+            _status.update(ok=True, at=now, error=sync_error(errors, self.s["worker_prefix"], self.has_switch),
+                           hint=read_only_hint(self.s["worker_prefix"]) if read_only else None,
                            renamed=(_status["renamed"] + renamed)[-20:])
         return renamed
 
@@ -1008,16 +1022,35 @@ def is_permission_error(e):
     return "no permission" in error_text(e).lower()
 
 
-def sync_error(errors, prefix="mrr"):
-    """The status line of a pass that had errors (None = none), in Spanish like the panel."""
+def sync_error(errors, prefix="mrr", switch=True):
+    """The status line of a pass that had errors (None = none), in Spanish like the panel.
+    `switch` False: audit.assign_workers cannot be turned off here, so it is not suggested."""
     if not errors:
         return None
     n = len({rid for rid, _, _ in errors})
     if any(perm for _, _, perm in errors):
+        if not switch:
+            return (f"no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler;"
+                    f" pon el worker en MRR como address.{prefix}{{#rnid}}")
         return (f"no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler;"
                 f" desactiva «asignar workers» (audit.assign_workers) o pon el worker en MRR como address.{prefix}{{#rnid}}")
     first = errors[0][1]
     return f"no se pudo leer o asignar el worker de {n} alquiler(es): {first}"
+
+
+def read_only_hint(prefix="mrr"):
+    """1.7.8: the calm note when the key is read-only and some rentals share a worker."""
+    return (f"Tu clave API es de solo lectura: para medir cada alquiler por separado,"
+            f" pon en MRR el worker como address.{prefix}{{#rnid}}")
+
+
+def rent_permission(cfg):
+    """True / False from the key permissions MRR gave when the key was linked (config.json
+    api_permissions, the packaged app), None when they are not known."""
+    perms = (cfg or {}).get("api_permissions") or {}
+    if not isinstance(perms, dict) or "rent" not in perms:
+        return None
+    return str(perms.get("rent")).lower() == "yes"
 
 
 def set_pool_user(api, rid, pool, address, worker):

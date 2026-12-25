@@ -471,7 +471,7 @@ body.nobot .bot-ui{display:none!important}
       <button id="btn-addr" class="small">Fijar</button>
     </div>
     <div class="muted rw" style="font-size:12.5px;margin:-4px 0 10px">Cada alquiler mina como <span class="mono">address.mrr&lt;número de alquiler&gt;</span>: un worker propio desde el primer minuto, para que el cotejo lo separe de los demás.</div>
-    <div class="muted" style="font-size:12.5px;margin:-4px 0 10px">Sin permiso de alquiler en la clave API, o para los alquileres hechos en la web de MRR: pon en tu perfil de pool de MRR el usuario address.mrr{#rnid}. MRR cambia {#rnid} por el número de cada alquiler, así que cada uno llega con su propio worker sin que el panel tenga que cambiar nada.</div>
+    <div class="muted" data-vars style="font-size:12.5px;margin:-4px 0 10px">Sin permiso de alquiler en la clave API, o para los alquileres hechos en la web de MRR: pon en tu perfil de pool de MRR el usuario address.mrr{#rnid}. MRR cambia {#rnid} por el número de cada alquiler, así que cada uno llega con su propio worker sin que el panel tenga que cambiar nada.</div>
     <div id="mkt-best" class="muted" style="margin-bottom:10px"></div>
     <div class="scroll"><table id="t-market"><thead><tr>
       <th title="⭐ Favoritos: se marcan solos cuando un alquiler termina cumpliendo. 👎 Lista negra: entran solos con carita triste al terminar o con ticket abierto. Las dos, también a mano">⭐ 👎</th><th>Rig</th><th>Región</th><th title="Hashrate anunciado">Hashrate</th><th title="Hashrate que ha dado el rig en las últimas 24 h según MRR; la línea discontinua es lo anunciado">Últimas 24 h</th><th title="Rig Performance Index de MRR: cómo ha cumplido el rig a lo largo de sus alquileres (100 = da lo anunciado)">RPI</th><th title="Media de lo que ha dado en las últimas 24 h frente a lo anunciado (de la gráfica)">Perf 24 h</th><th title="Lo que ha dado en los últimos 30 min frente a lo anunciado">Perf 30 min</th><th id="mkt-unit-h" title="Precio por TH y día">sats/TH/día</th><th id="mkt-hour-h" title="Lo que cuesta cada hora de este rig, con la comisión de MRR">sats/h (con fee)</th><th>Horas min–max</th><th></th>
@@ -760,7 +760,7 @@ body.nobot .bot-ui{display:none!important}
 <dialog id="dlg"><div id="dlg-body"></div><div class="row" style="justify-content:flex-end;margin-top:16px"><button id="dlg-no">Cancelar</button><button id="dlg-yes" class="primary">Confirmar</button></div></dialog>
 
 <script>
-I18N.start();     // 1.7.0: the static page in the chosen language, and the language selector
+I18N.start(); document.querySelectorAll('[data-vars]').forEach(e=>{ e.innerHTML=monoVars(e.innerHTML); });     // 1.7.0: the static page in the chosen language, and the language selector
 const $ = s => document.querySelector(s);
 const fmtBtc = x => (x==null||isNaN(x)) ? '–' : Number(x).toFixed(8);
 const fmtTh = x => x>=1000 ? (x/1000).toFixed(2)+' PH/s' : x>=1 ? x.toFixed(2)+' TH/s' : (x*1000).toFixed(0)+' GH/s';
@@ -1532,6 +1532,9 @@ const PAL=['#ffb347','#19d7ff','#3cf59a','#ff6bd6','#ffd23f','#a98bff','#ff7a45'
 const VTXT={ok:T('cumple'),over:T('de sobra'),short:T('corto'),nothing:T('no llega nada'),starting:T('arrancando'),waiting:T('esperando'),shared:T('worker compartido'),none:T('sin worker')};
 const VHELP={shared:T('Varios alquileres usan el mismo worker y no se pueden separar. Activa audit.assign_workers o dale un worker distinto a cada uno: en tu perfil de pool de MRR, address.mrr{#rnid} (MRR pone el número de cada alquiler; no hace falta permiso de alquiler).'),
   starting:T('Aún no hay exposición suficiente para juzgar (menos de 10 shares esperadas).'),waiting:T('El gateway todavía no ha visto este worker.')};
+// 1.7.8: MRR's worker variables ("address.mrr{#rnid}") in the mono font: the UI font draws
+// curly braces almost like parentheses. Takes and returns escaped HTML.
+function monoVars(h){ return String(h).replace(/[\w.\-]*\{#\w+\}(?:[\w\-]|\{#\w+\})*/g, m=>'<span class="mono">'+m+'</span>'); }
 function auditOf(id){ return audit && audit.rentals && audit.rentals.find(x=>String(x.id)===String(id)); }
 function auditLine(id){
   const x=auditOf(id); if(!x) return '';
@@ -1598,8 +1601,9 @@ function renderAudit(){
      <div class="vbars">${bar('c',T('pagado'),c)}${bar('m',T('MRR dice'),m)}${bar('d','gateway',d)}</div>
      <div>${bad?`<span class="verd short">${bad>1?T('{n} cortos', {n:bad}):T('{n} corto', {n:bad})}</span>`:'<span class="verd ok">'+T('ninguno corto')+'</span>'}
        <span class="muted" style="margin-left:8px">${T('{n} medidos', {n:ev.length})}${shared?' · '+T('{n} con worker compartido', {n:shared}):''}</span>
-       ${audit.sync&&audit.sync.error?'<div class="bad" style="margin-top:6px">MRR: '+esc(tsrv(audit.sync.error))+'</div>':''}
-       ${shared?'<div class="muted" style="margin-top:6px;font-size:12px">'+T('Los de worker compartido no se miden: pon en tu perfil de pool de MRR el usuario {user} y MRR le dará a cada alquiler su número como worker.', {user:'<span class="mono">address.mrr{#rnid}</span>'})+'</div>':''}</div>
+       ${audit.sync&&audit.sync.error?'<div class="bad" style="margin-top:6px">MRR: '+monoVars(esc(tsrv(audit.sync.error)))+'</div>':''}
+       ${shared&&audit.sync&&audit.sync.hint?'<div class="muted" style="margin-top:6px;font-size:12.5px">'+monoVars(esc(tsrv(audit.sync.hint)))+'</div>'
+        :shared?'<div class="muted" style="margin-top:6px;font-size:12px">'+T('Los de worker compartido no se miden: pon en tu perfil de pool de MRR el usuario {user} y MRR le dará a cada alquiler su número como worker.', {user:'<span class="mono">address.mrr{#rnid}</span>'})+'</div>':''}</div>
      ${runway(rs)}${pybCotejo(c)}</div>`;
   const mx2=Math.max(1,...rs.map(x=>Math.max(x.advertised_th,x.mrr_average_th||0,x.analysis?x.analysis.delivered_th:0)));
   const b2=(cls,lab,v,ex)=>`<div class="vb ${cls}"><span>${lab}</span><div class="tr"><i style="width:${((v||0)/mx2*100).toFixed(1)}%"></i></div><b>${v==null?'–':v.toFixed(2)}${ex||''}</b></div>`;
