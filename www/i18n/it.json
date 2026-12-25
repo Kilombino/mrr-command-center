@@ -1167,5 +1167,7 @@
  "Revisa el campo marcado en rojo": "Controlla il campo segnato in rosso",
  "Guardando…": "Salvataggio…",
  "Guardado ✓": "Salvato ✓",
- "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Modifiche non salvate: vengono simulate, non salvate finché non premi Salva"
+ "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Modifiche non salvate: vengono simulate, non salvate finché non premi Salva",
+ "no se pudo leer o asignar el worker de {n} alquiler(es): {first}": "impossibile leggere o assegnare il worker di {n} noleggio/i: {first}",
+ "no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler; desactiva «asignar workers» (audit.assign_workers) o pon el worker en MRR como address.{prefix}{#rnid}": "impossibile assegnare il worker a {n} noleggio/i: la chiave API non ha il permesso di noleggio; disattiva «assegna worker» (audit.assign_workers) o metti il worker in MRR come address.{prefix}{#rnid}"
 }

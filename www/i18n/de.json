@@ -1167,5 +1167,7 @@
  "Revisa el campo marcado en rojo": "Prüfe das rot markierte Feld",
  "Guardando…": "Speichern…",
  "Guardado ✓": "Gespeichert ✓",
- "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Ungespeicherte Änderungen: sie werden simuliert, aber erst gespeichert, wenn du Speichern drückst"
+ "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Ungespeicherte Änderungen: sie werden simuliert, aber erst gespeichert, wenn du Speichern drückst",
+ "no se pudo leer o asignar el worker de {n} alquiler(es): {first}": "Worker von {n} Miete(n) konnte nicht gelesen oder zugewiesen werden: {first}",
+ "no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler; desactiva «asignar workers» (audit.assign_workers) o pon el worker en MRR como address.{prefix}{#rnid}": "Worker konnte {n} Miete(n) nicht zugewiesen werden: Der API-Schlüssel hat keine Miet-Berechtigung; schalte „Worker zuweisen“ (audit.assign_workers) aus oder trage den Worker in MRR als address.{prefix}{#rnid} ein"
 }

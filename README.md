@@ -114,7 +114,10 @@ fixes that itself: every active rental whose worker is shared (or missing) gets 
 pool user rewritten through the MRR API to `<address>.<worker_prefix><rental id>`
 (`PUT /rental/<id>/pool/<priority>`). That changes the pool of a rental you already
 paid for; it never rents or extends. Rigs reconnect within a minute. Work from before
-the change cannot be split, so the rental is judged from that moment on.
+the change cannot be split, so the rental is judged from that moment on. If MRR refuses
+the rewrite (an API key without the "rent" permission answers `No Permission`), the rental
+keeps its worker and stays `worker compartido`, the other rentals are still handled, the
+card says why, and that rental is tried again at most once an hour.
 
 Known limit: a connection that opens and closes between two polls (10 s) is not
 counted, so the gateway figure can read slightly low for rigs that reconnect very often.

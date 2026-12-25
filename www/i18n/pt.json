@@ -1167,5 +1167,7 @@
  "Revisa el campo marcado en rojo": "Revê o campo marcado a vermelho",
  "Guardando…": "A guardar…",
  "Guardado ✓": "Guardado ✓",
- "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Alterações por guardar: são simuladas, não se guardam até carregares em Guardar"
+ "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Alterações por guardar: são simuladas, não se guardam até carregares em Guardar",
+ "no se pudo leer o asignar el worker de {n} alquiler(es): {first}": "não foi possível ler ou atribuir o worker de {n} aluguel(éis): {first}",
+ "no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler; desactiva «asignar workers» (audit.assign_workers) o pon el worker en MRR como address.{prefix}{#rnid}": "não foi possível atribuir worker a {n} aluguel(éis): a chave API não tem permissão de aluguel; desative «atribuir workers» (audit.assign_workers) ou ponha o worker no MRR como address.{prefix}{#rnid}"
 }

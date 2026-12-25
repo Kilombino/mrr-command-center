@@ -1167,5 +1167,7 @@
  "Revisa el campo marcado en rojo": "Vérifiez le champ marqué en rouge",
  "Guardando…": "Enregistrement…",
  "Guardado ✓": "Enregistré ✓",
- "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Modifications non enregistrées : elles sont simulées, pas enregistrées tant que vous n'appuyez pas sur Enregistrer"
+ "Cambios sin guardar: se simulan, no se guardan hasta que pulses Guardar": "Modifications non enregistrées : elles sont simulées, pas enregistrées tant que vous n'appuyez pas sur Enregistrer",
+ "no se pudo leer o asignar el worker de {n} alquiler(es): {first}": "impossible de lire ou d'attribuer le worker de {n} location(s) : {first}",
+ "no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler; desactiva «asignar workers» (audit.assign_workers) o pon el worker en MRR como address.{prefix}{#rnid}": "impossible d'attribuer un worker à {n} location(s) : la clé API n'a pas la permission de location ; désactivez « attribuer les workers » (audit.assign_workers) ou mettez le worker dans MRR sous la forme address.{prefix}{#rnid}"
 }

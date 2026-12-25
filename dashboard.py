@@ -1381,8 +1381,9 @@ def ticket_draft(rental_id):
     data, _ = mrr_overview()
     r = next((x for x in ((data or {}).get("rentals") or []) if str(x.get("id")) == rid), None)
     if r and AUDIT[0]:
-        v = AUDIT[0].view([r])
-        a = (v["rentals"][0] if v["rentals"] else {}).get("analysis")
+        # 1.7.8: the whole list, so a worker shared with another rental shows as shared
+        v = AUDIT[0].view((data or {}).get("rentals") or [r])
+        a = next((x for x in v["rentals"] if str(x["id"]) == rid), {}).get("analysis")
         return {"active": True, "text": tickets_mod.evidence(r, a), "url": f"{tickets_mod.MRR}/rental/{rid}",
                 "end_unix": r.get("end_unix")}
     h = next((x for x in (AUDIT[0].history()["history"] if AUDIT[0] else []) if str(x["rental_id"]) == rid), None)

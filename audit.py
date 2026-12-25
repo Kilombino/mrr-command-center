@@ -128,6 +128,7 @@ class Audit:
         self.poll = 10
         self._last_prune = 0
         self._pools = {}             # rental id -> (read at, its first-priority pool): saves MRR calls
+        self._put_retry = {}         # 1.7.8: rental id -> (not before, reason) after MRR refused a rewrite
         # 1.6.5: connections are opened per operation by many threads; a runtime recovery has to
         # wait until none is open (and hold new ones back) before it moves the files away.
         self._gate = threading.Condition()
@@ -429,19 +430,33 @@ class Audit:
             return {r["rental_id"]: dict(r) for r in conn.execute("SELECT * FROM rental_worker")}
 
     def sync(self, api, rentals):
-        """Read each active rental's pool worker; give rentals that share one a worker of their own."""
+        """Read each active rental's pool worker; give rentals that share one a worker of their own.
+
+        1.7.8: one rental whose pool cannot be read or rewritten no longer stops the pass. Every
+        rental is remembered with the worker it really has (the old one when the rewrite failed),
+        so a worker shared by several rentals is never taken for one rental's own; the error goes
+        to the status, and a rental whose rewrite MRR refused for lack of permission (an API key
+        without "rent") is tried again at most once an hour."""
         pools = {}
+        errors = []                 # (rental id, message, permission refused)
         t = time.time()
         live = {str(r["id"]) for r in rentals}
         for rid in [k for k in self._pools if k not in live]:
             self._pools.pop(rid, None)
+        for rid in [k for k in self._put_retry if k not in live]:
+            self._put_retry.pop(rid, None)
         for r in rentals:
             rid = str(r["id"])
             hit = self._pools.get(rid)
             if hit and hit[1] and t - hit[0] < self.s["pool_refresh_seconds"]:
                 pools[rid] = hit[1]
                 continue
-            p = api.call("GET", f"/rental/{r['id']}/pool")
+            try:
+                p = api.call("GET", f"/rental/{r['id']}/pool")
+            except Exception as e:      # noqa: BLE001 - the others are still read
+                pools[rid] = hit[1] if hit else None     # what we read last, if anything
+                errors.append((rid, error_text(e), False))
+                continue
             top = sorted(p.get("pools") or [], key=lambda x: int(x.get("priority") or 0))
             pools[rid] = top[0] if top else None
             self._pools[rid] = (t, pools[rid])
@@ -456,7 +471,7 @@ class Audit:
             count[w] = count.get(w, 0) + 1
         known = self.workers()
         now = int(time.time())
-        renamed = []
+        renamed, rows, moved = [], [], set()
         for rid, pool in pools.items():
             w = worker_of(pool)
             addr = ((pool or {}).get("user") or "").split(".", 1)[0] or None
@@ -465,16 +480,40 @@ class Audit:
                 # 1.6.7: MRR stops giving a rental's pool around its end; that is not "no worker":
                 # keep the one we know, or the finished rental is judged without it ("sin worker").
                 continue
+            kept = False
             if self.s["assign_workers"] and pool and (not w or count.get(w, 0) > 1):
                 want = f"{self.s['worker_prefix']}{rid}"
-                set_pool_user(api, rid, pool, addr, want)
-                self._pools[rid] = (t, dict(pool, user=f"{addr}.{want}"))
-                renamed.append({"rental": rid, "from": w, "to": want, "at": now})
-                w, obs = want, now
+                retry = self._put_retry.get(rid)
+                if retry and t < retry[0]:
+                    errors.append((rid, retry[1], True))         # refused before: wait for the hour
+                    kept = True
+                else:
+                    try:
+                        set_pool_user(api, rid, pool, addr, want)
+                    except Exception as e:  # noqa: BLE001 - keep its worker, go on with the others
+                        msg, perm = error_text(e), is_permission_error(e)
+                        if perm:
+                            self._put_retry[rid] = (t + PERMISSION_RETRY_S, msg)
+                        errors.append((rid, msg, perm))
+                        kept = True
+                    else:
+                        self._put_retry.pop(rid, None)
+                        self._pools[rid] = (t, dict(pool, user=f"{addr}.{want}"))
+                        renamed.append({"rental": rid, "from": w, "to": want, "at": now})
+                        moved.add(w)
+                        w, obs = want, now
+            rows.append([rid, w, obs, addr, pool, kept])
+        for row in rows:
+            rid, w, obs, addr, pool, kept = row
+            if kept and w in moved and count.get(w, 0) > 1:
+                # the others left this worker just now: until their rigs reconnect under their new
+                # names its shares are still mixed, so judge it from a little later
+                obs = now + RECONNECT_S
             self.remember(rid, w, obs, addr, now, pool)
         self.track(api, rentals, now)
         with _lock:
-            _status.update(ok=True, at=now, error=None, renamed=(_status["renamed"] + renamed)[-20:])
+            _status.update(ok=True, at=now, error=sync_error(errors, self.s["worker_prefix"]),
+                           renamed=(_status["renamed"] + renamed)[-20:])
         return renamed
 
     # ------------------------------------------------------------------ history and favourites
@@ -505,9 +544,16 @@ class Audit:
                 # A rental that MRR's list left out once (a glitch, the rate limit) was taken
                 # for finished: drop it from the history as soon as it shows up running again.
                 conn.execute("DELETE FROM history WHERE rental_id IN (%s)" % ",".join("?" * len(live)), list(live))
+        workers = self.workers()
+        live_w = {}
+        for rid in live:
+            w = (workers.get(rid) or {}).get("worker")
+            if w:
+                live_w[w] = live_w.get(w, 0) + 1
         for d in gone:
             try:
-                self.finish(api, d, now)
+                # 1.7.8: still sharing its worker with a running rental = it cannot be judged alone
+                self.finish(api, d, now, shared=bool(live_w.get((workers.get(d["id"]) or {}).get("worker"))))
             except Exception:
                 continue        # try again on the next pass
             with self.db() as conn:
@@ -516,7 +562,7 @@ class Audit:
             conn.execute("DELETE FROM history WHERE finished < ?", (now - int(self.s["history_days"] * 86400),))
             conn.execute("DELETE FROM ticket_marks WHERE at < ?", (now - int((self.s["history_days"] + 2) * 86400),))
 
-    def finish(self, api, d, now):
+    def finish(self, api, d, now, shared=False):
         import mrr_bot
         full = api.call("GET", f"/rental/{d['id']}", priority="low")   # finished: no hurry, retried next pass
         if not full.get("ended") and int(d.get("end_unix") or 0) > now + 300:
@@ -533,7 +579,7 @@ class Audit:
             pass
         k = self.workers().get(d["id"]) or {}
         w = k.get("worker")
-        a = self.analyse(d, w, k.get("observe_from"), False) if w else None
+        a = self.analyse(d, w, k.get("observe_from"), shared) if w else None
         price = full.get("price") or {}
         row = (d["id"], d["rig_id"], d["rig_name"], d["start_unix"], d["end_unix"], d["advertised_th"],
                mrr_bot.to_th(avg) if avg else None, a and a["delivered_th"], a and a["pct"],
@@ -854,6 +900,43 @@ def top_pool(api, rid):
     p = api.call("GET", f"/rental/{rid}/pool")
     top = sorted(p.get("pools") or [], key=lambda x: int(x.get("priority") or 0))
     return top[0] if top else None
+
+
+PERMISSION_RETRY_S = 3600       # a rewrite refused for lack of permission is tried again after this
+RECONNECT_S = 600               # how long rigs take to show up under a new worker
+
+
+def error_text(e):
+    """MRR's own words for an error when it gave them (MRRError.message()), else the exception."""
+    msg = None
+    try:
+        msg = e.message() if callable(getattr(e, "message", None)) else None
+    except Exception:       # noqa: BLE001
+        msg = None
+    return str(msg or e or type(e).__name__)[:160]
+
+
+def is_permission_error(e):
+    """MRR refused because the API key lacks a permission:
+    {"permission": "rent", "message": "No Permission - rental/471"} (or HTTP 403)."""
+    data = getattr(e, "data", None)
+    if isinstance(data, dict) and data.get("permission"):
+        return True
+    if getattr(e, "http", None) == 403:
+        return True
+    return "no permission" in error_text(e).lower()
+
+
+def sync_error(errors, prefix="mrr"):
+    """The status line of a pass that had errors (None = none), in Spanish like the panel."""
+    if not errors:
+        return None
+    n = len({rid for rid, _, _ in errors})
+    if any(perm for _, _, perm in errors):
+        return (f"no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler;"
+                f" desactiva «asignar workers» (audit.assign_workers) o pon el worker en MRR como address.{prefix}{{#rnid}}")
+    first = errors[0][1]
+    return f"no se pudo leer o asignar el worker de {n} alquiler(es): {first}"
 
 
 def set_pool_user(api, rid, pool, address, worker):
