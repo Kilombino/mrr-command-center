@@ -202,7 +202,9 @@ canvas{width:100%;height:200px;display:block}
 canvas.spark{width:150px;height:34px;display:block}
 #t-market td.nm{max-width:230px;overflow:hidden;text-overflow:ellipsis}
 #t-market td,#t-market th{padding:8px 7px}
-#t-market td.rig a{font-family:var(--mono)} #t-market td.rig small{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+#t-market td.rig a{font-family:var(--mono)} #t-market td.rig small{display:block;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+#t-market td.rig{max-width:130px;font-size:12.5px}
+#t-market td.ppd{font-weight:700;font-size:15px;color:var(--text)} #t-market td.ppd .tags{display:block;font-size:0;white-space:normal;margin-top:2px} #t-market td.ppd .tags .tag{margin:2px 4px 0 0}
 .th1{font-weight:700}.th1.s{color:#7f8db0}.th1.m{color:var(--warn)}.th1.l{color:var(--cyan2)}.th1.xl{color:var(--ok);text-shadow:0 0 10px rgba(60,245,154,.5)}
 .face{width:46px;height:46px;flex:none}
 .left{width:64px;flex:none;text-align:center;line-height:1}
@@ -474,7 +476,7 @@ body.nobot .bot-ui{display:none!important}
     <div class="muted" data-vars style="font-size:12.5px;margin:-4px 0 10px">Sin permiso de alquiler en la clave API, o para los alquileres hechos en la web de MRR: pon en tu perfil de pool de MRR el usuario address.mrr{#rnid}. MRR cambia {#rnid} por el número de cada alquiler, así que cada uno llega con su propio worker sin que el panel tenga que cambiar nada.</div>
     <div id="mkt-best" class="muted" style="margin-bottom:10px"></div>
     <div class="scroll"><table id="t-market"><thead><tr>
-      <th title="⭐ Favoritos: se marcan solos cuando un alquiler termina cumpliendo. 👎 Lista negra: entran solos con carita triste al terminar o con ticket abierto. Las dos, también a mano">⭐ 👎</th><th>Rig</th><th>Región</th><th title="Hashrate anunciado">Hashrate</th><th title="Hashrate que ha dado el rig en las últimas 24 h según MRR; la línea discontinua es lo anunciado">Últimas 24 h</th><th title="Rig Performance Index de MRR: cómo ha cumplido el rig a lo largo de sus alquileres (100 = da lo anunciado)">RPI</th><th title="Media de lo que ha dado en las últimas 24 h frente a lo anunciado (de la gráfica)">Perf 24 h</th><th title="Lo que ha dado en los últimos 30 min frente a lo anunciado">Perf 30 min</th><th id="mkt-unit-h" title="Precio por TH y día">sats/TH/día</th><th id="mkt-hour-h" title="Lo que cuesta cada hora de este rig, con la comisión de MRR">sats/h (con fee)</th><th>Horas min–max</th><th></th>
+      <th id="mkt-unit-h" title="Precio por TH y día">sats/TH/día</th><th id="mkt-hour-h" title="Lo que cuesta cada hora de este rig, con la comisión de MRR">sats/h (con fee)</th><th title="Hashrate anunciado">Hashrate</th><th>Horas min–max</th><th title="Rig Performance Index de MRR: cómo ha cumplido el rig a lo largo de sus alquileres (100 = da lo anunciado)">RPI</th><th title="Lo que ha dado en los últimos 30 min frente a lo anunciado">Perf 30 min</th><th title="Media de lo que ha dado en las últimas 24 h frente a lo anunciado (de la gráfica)">Perf 24 h</th><th title="Hashrate que ha dado el rig en las últimas 24 h según MRR; la línea discontinua es lo anunciado">Últimas 24 h</th><th>Región</th><th></th><th title="⭐ Favoritos: se marcan solos cuando un alquiler termina cumpliendo. 👎 Lista negra: entran solos con carita triste al terminar o con ticket abierto. Las dos, también a mano">⭐ 👎</th><th class="rig">Rig</th>
     </tr></thead><tbody></tbody></table></div>
       </div>
     </div>
@@ -1105,18 +1107,21 @@ async function loadMarket(force){
     $('#mkt-best').innerHTML = staleMsg + (m.best ? T('Saldo para alquilar: {budget}. Lo que más TH·h da ahora: {rig} {th} TH × {h} h por {cost} (fee incluida)', {budget:`<b>${fmtBtc(m.budget)} ${esc(C)}</b>`, rig:`<b>${esc(m.best.name)}</b>`, th:m.best.adv_th.toFixed(2), h:m.best.hours.toFixed(1), cost:`${fmtBtc(m.best.cost)} ${esc(C)}`}) : T('Con {budget} no alcanza el mínimo de ningún rig usable.', {budget:`${fmtBtc(m.budget)} ${esc(C)}`}));
     const favs=new Set(((hist&&hist.favorites)||[]).map(f=>String(f.rig_id))), onlyFav=$('#only-fav').checked;
     const blk=blackMap(), hideBlack=$('#hide-black').checked;
-    const rowHtml = r=>{ const bl=blk.get(String(r.id)); return `<tr class="${r.reason?'rejected ':''}${r.affordable?'':'muted'} ${favs.has(String(r.id))?'fav':''} ${bl?'black':''} ${m.best&&String(m.best.rig)===String(r.id)?'best':''}">
-      <td style="white-space:nowrap"><button class="star ${favs.has(String(r.id))?'on':''}" data-fav="${esc(r.id)}" data-name="${esc(r.name)}" title="${favs.has(String(r.id))?T('Quitar de favoritos'):T('Marcar como favorito')}">${favs.has(String(r.id))?'★':'☆'}</button><button class="thumb ${bl?'on':''}" data-black="${esc(r.id)}" data-name="${esc(r.name)}" title="${bl?T('Quitar de la lista negra'):T('Poner en la lista negra')}">👎</button></td>
-      <td class="rig"><a href="https://www.miningrigrentals.com/rigs/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.id)}</a>${bl?` <span class="tag black" title="${esc(blackWhy(bl))}">👎 ${T('lista negra')}</span>`:''}${m.best&&String(m.best.rig)===String(r.id)?' <span class="tag best" title="'+esc(T('El que más TH·h da con tu saldo'))+'">'+T('más TH·h')+'</span>':''}${r.reason?` <span class="tag rej" title="${esc(T('Descartado por el filtro; puedes alquilarlo igual'))}">${esc(tsrv(r.reason))}</span>`:''}<small title="${esc(r.name)}">${esc(r.name)}</small></td><td>${flag(r.region)}</td>
+    const rowHtml = r=>{ const bl=blk.get(String(r.id)), isBest=m.best&&String(m.best.rig)===String(r.id); return `<tr class="${r.reason?'rejected ':''}${r.affordable?'':'muted'} ${favs.has(String(r.id))?'fav':''} ${bl?'black':''} ${m.best&&String(m.best.rig)===String(r.id)?'best':''}">
+      <td class="mono ppd" title="${esc(altOf(r.price_th_day))}">${units(r.price_th_day)}${(bl||isBest||r.reason)?`<span class="tags">${isBest?'<span class="tag best" title="'+esc(T('El que más TH·h da con tu saldo'))+'">'+T('más TH·h')+'</span>':''}${bl?`<span class="tag black" title="${esc(blackWhy(bl))}">👎 ${T('lista negra')}</span>`:''}${r.reason?`<span class="tag rej" title="${esc(T('Descartado por el filtro; puedes alquilarlo igual'))}">${esc(tsrv(r.reason))}</span>`:''}</span>`:''}</td>
+      <td class="mono" title="${esc(altOf(r.hour_cost_total))}">${units(r.hour_cost_total)}</td>
       <td class="th1 ${r.adv_th>=50?'xl':r.adv_th>=15?'l':r.adv_th>=5?'m':'s'}">${fmtTh(r.adv_th)}</td>
+      <td style="white-space:nowrap">${r.minh}–${r.maxh} h</td>
+      <td class="pc ${pcls(r.rpi/100)}">${r.rpi.toFixed(0)}</td><td class="pc ${pcls(r.perf)}">${r.perf!=null?(r.perf*100).toFixed(0)+'%':'–'}</td><td class="pc p24" id="p24-${esc(r.id)}">…</td>
       <td><canvas class="spark" data-rig="${esc(r.id)}" data-adv="${r.adv_th}"></canvas></td>
-      <td class="pc ${pcls(r.rpi/100)}">${r.rpi.toFixed(0)}</td><td class="pc p24" id="p24-${esc(r.id)}">…</td><td class="pc ${pcls(r.perf)}">${r.perf!=null?(r.perf*100).toFixed(0)+'%':'–'}</td>
-      <td class="mono" title="${esc(altOf(r.price_th_day))}">${units(r.price_th_day)}</td><td class="mono" title="${esc(altOf(r.hour_cost_total))}">${units(r.hour_cost_total)}</td><td>${r.minh}–${r.maxh} h</td>
-      <td><div class="row" style="flex-wrap:nowrap"><input type="number" step="1" value="${Math.max(r.minh, Math.floor(r.afford_h))}" style="width:70px" id="rh-${esc(r.id)}"><button class="small primary" data-rent="${esc(r.id)}" data-name="${esc(r.name)}" data-hc="${r.hour_cost_total}" data-th="${r.adv_th}"${bl?' data-black="1"':''}>${T('Rentar')}</button></div></td></tr>`; };
+      <td>${flag(r.region)}</td>
+      <td><div class="row" style="flex-wrap:nowrap"><input type="number" step="1" value="${Math.max(r.minh, Math.floor(r.afford_h))}" style="width:70px" id="rh-${esc(r.id)}"><button class="small primary" data-rent="${esc(r.id)}" data-name="${esc(r.name)}" data-hc="${r.hour_cost_total}" data-th="${r.adv_th}"${bl?' data-black="1"':''}>${T('Rentar')}</button></div></td>
+      <td style="white-space:nowrap"><button class="star ${favs.has(String(r.id))?'on':''}" data-fav="${esc(r.id)}" data-name="${esc(r.name)}" title="${favs.has(String(r.id))?T('Quitar de favoritos'):T('Marcar como favorito')}">${favs.has(String(r.id))?'★':'☆'}</button><button class="thumb ${bl?'on':''}" data-black="${esc(r.id)}" data-name="${esc(r.name)}" title="${bl?T('Quitar de la lista negra'):T('Poner en la lista negra')}">👎</button></td>
+      <td class="rig"><a href="https://www.miningrigrentals.com/rigs/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.id)}</a><small title="${esc(r.name)}">${esc(r.name)}</small></td></tr>`; };
     const keep = r=>(!onlyFav||favs.has(String(r.id))) && !(hideBlack&&blk.has(String(r.id)));
     const rej=(m.rejected||[]).filter(keep);
     $('#t-market tbody').innerHTML = m.rigs.filter(keep).map(rowHtml).join('')
-      + (rej.length ? `<tr class="sep"><td colspan="13">${T('Descartados por los filtros ({n}): se pueden alquilar igual, mira el motivo', {n:rej.length})}</td></tr>` + rej.map(rowHtml).join('') : '');
+      + (rej.length ? `<tr class="sep"><td colspan="12">${T('Descartados por los filtros ({n}): se pueden alquilar igual, mira el motivo', {n:rej.length})}</td></tr>` + rej.map(rowHtml).join('') : '');
     loadSparks();
     $('#mkt-mrr-cnt').textContent = T('{n} usables', {n:m.rigs.length})+(rej.length?' · '+T('{n} descartados', {n:rej.length}):'');
     $('#mkt-info').textContent = m.rigs.length ? 'MRR: '+m.rigs.length+' rigs'+(m.listing_at?' · '+new Date(m.listing_at*1000).toLocaleTimeString():'') : '';
