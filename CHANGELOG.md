@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.9 (29 Dec 2026)
+
+- **Market table: price first, the rig last.** The columns of the MRR market table (the manual
+  rental card) now follow what matters when choosing a rig: price per TH and day first, then the
+  price per hour with the fee, hashrate, hours min–max, RPI, performance in the last 30 min and
+  24 h, the 24 h graph and the region, then the rent button, favourite/blacklist and the rig. The
+  rig column is narrower: a long name is cut with an ellipsis and shown whole on hover. The
+  "most TH·h", blacklist and filtered-out tags now sit under the price. Asked by a user.
+
 ## 1.7.8 (25 Dec 2026)
 
 - **Webhooks, a third channel for the notices.** Optional, like Telegram and Nostr: in the alerts
