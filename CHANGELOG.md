@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.8.1 (31 Dec 2026)
+
+- **"Bought hashrate" and "hashmakers".** The panel now says what you get on MRR is bought
+  hashrate (*hashrate comprado*): only the machines are rented. The people who rent out the
+  rigs (MRR owners, PyBLØCK and P2Hash sellers) are *hashmakers* (the buyer is the hashtaker; the
+  panel speaks to you directly, so it needs no word for you). Every page text, server message and
+  Telegram notice, in all six languages; hashmaker is kept untranslated. Asked by a user.
+- **The runway list counts down.** Its main column is now what you have left after each machine
+  ends, positive and going down from "Ahora" to 0 like the chart; the rig and its end are stacked
+  on the left with what it brings as a small "aporta X TH/s". No negative numbers anywhere in the
+  box, and it fits a phone without scrolling sideways.
+
+## 1.8.0 (31 Dec 2026)
+
+- **How your rented hashrate will go down.** Under "Te queda hashrate alquilado…" in the
+  "Cotejo" card there is a fold, closed by default (the browser remembers if you leave it open),
+  that lists every live rental in the order it ends: rig, end date and time, time left, the TH/s
+  it brings (the advertised figure, the same as "El próximo en terminar") and the rented TH/s
+  you still have right after it ends. Opened, it also draws a projected step chart from now until
+  the last rental ends: each step down is a rental ending (hover or tap it for the rig, the time
+  and what is left), with the hashrate reaching your gateway now as a dashed line. It uses the
+  audit data the panel already has, so it makes no extra MRR API calls. Asked by a user.
+
 ## 1.7.9 (29 Dec 2026)
 
 - **Market table: price first, the rig last.** The columns of the MRR market table (the manual

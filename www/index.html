@@ -213,6 +213,34 @@ canvas.spark{width:150px;height:34px;display:block}
 .left.soon b{color:var(--warn);text-shadow:0 0 12px rgba(255,210,63,.5)}
 .runway{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:14px}
 .runway b{font:700 18px var(--display);color:var(--cyan2)}
+/* 1.8.0: the rentals in the order they end, and the projected rented hashrate */
+.big3>.runway{min-width:0;max-width:100%}
+.rw-d{margin-top:10px;min-width:0}
+.rw-d .scroll{max-width:100%}
+.rw-d>summary{color:var(--cyan2)}
+.rw-d>summary .muted{text-transform:none;letter-spacing:.3px}
+.rw-wrap{position:relative;margin-top:10px}
+#rw-chart{display:block;width:100%;height:200px;touch-action:pan-y}
+.rw-tip{position:absolute;z-index:3;pointer-events:none;max-width:280px;padding:7px 10px;background:var(--panel2);border:1px solid var(--line2);border-left:3px solid var(--cyan);
+  box-shadow:0 6px 24px #000a;font-size:12.5px;line-height:1.35;white-space:normal}
+.rw-tip b{font:600 13px var(--ui);color:var(--text)}
+.rw-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted);margin:6px 0 4px}
+.rw-leg i{display:inline-block;width:14px;height:0;border-top:2px solid var(--cyan2);vertical-align:3px;margin-right:6px}
+.rw-leg i.m{border-top:2px dashed var(--accent2)}
+.rw-t{font-size:13px;margin-top:6px;table-layout:fixed;width:100%}
+.rw-t th{white-space:normal;vertical-align:bottom;padding:6px 6px}
+.rw-t th.num{width:92px}
+.rw-t td{padding:5px 6px}
+.rw-t .num{text-align:right;vertical-align:middle}
+.rw-t small{display:block;font:500 11.5px var(--ui);color:var(--muted);letter-spacing:0;text-transform:none;white-space:normal}
+.rw-t small .mono,.rw-t small.mono{font-size:11.5px}
+.rw-t td.rig{overflow:hidden}
+.rw-t td.rig .rn{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.runway .rw-t td.num b{font-size:15px}
+.rw-t tr.now .rn{color:var(--muted)}
+.rw-t tr.end .rn{color:var(--muted)}
+.runway .rw-t b{font:700 13px var(--mono);color:var(--cyan2)}
+.runway .rw-t b.muted{color:var(--muted)}
 .vmid{display:flex;gap:12px;align-items:center}.vmid .vbars{flex:1}
 .star{background:none;border:0;clip-path:none;padding:0 4px;font-size:18px;color:#4f5c7c;cursor:pointer;line-height:1}
 .vface{display:flex;flex-direction:column;align-items:center;gap:2px}.vface .star{font-size:26px}
@@ -313,7 +341,7 @@ body.nobot .bot-ui{display:none!important}
 .verd.ok,.verd.over{color:var(--ok);border-color:rgba(60,245,154,.6);background:rgba(60,245,154,.07)}
 .verd.short,.verd.nothing{color:var(--bad);border-color:rgba(255,59,92,.7);background:rgba(255,59,92,.08)}
 .verd.starting,.verd.waiting,.verd.shared,.verd.none{color:var(--warn);border-color:rgba(255,210,63,.5);background:rgba(255,210,63,.06)}
-.big3{display:grid;gap:12px}
+.big3{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 .big3 .n{font:700 26px var(--display);letter-spacing:1px}
 @media(max-width:700px){.vrow{grid-template-columns:1fr}}
 /* ---------- price alerts by Nostr DM (1.5.0) ---------- */
@@ -510,7 +538,7 @@ body.nobot .bot-ui{display:none!important}
       <div class="muted" style="font-size:12.5px;margin-bottom:8px" id="pyb-where"></div>
       <div class="pybadd" id="pyb-gw-box" title="Puedes guardar varios stratums públicos (por ejemplo dos puertos del mismo host) y elegir a cuál van los pedidos nuevos de PyBLØCK y P2Hash. No se mezclan: se usa uno cada vez.">
         <span style="color:#d6b3ff">Stratum para pedidos nuevos</span>
-        <select id="pyb-gw-sel"></select> <button class="small pybbtn" id="pyb-gw-use">Usar este</button> <button class="small" id="pyb-gw-bk" title="PyBLØCK pasa la potencia alquilada a este gateway si el principal deja de responder, y vuelve cuando regresa">Usar como respaldo</button> <button class="small" id="pyb-gw-nobk">Sin respaldo</button> <button class="small" id="pyb-gw-del">Quitar</button>
+        <select id="pyb-gw-sel"></select> <button class="small pybbtn" id="pyb-gw-use">Usar este</button> <button class="small" id="pyb-gw-bk" title="PyBLØCK pasa la potencia comprada a este gateway si el principal deja de responder, y vuelve cuando regresa">Usar como respaldo</button> <button class="small" id="pyb-gw-nobk">Sin respaldo</button> <button class="small" id="pyb-gw-del">Quitar</button>
         <input id="pyb-gw-name" class="gwn" autocomplete="off" spellcheck="false" placeholder="nombre (opcional)">
         <input id="pyb-gw-new" class="w" autocomplete="off" spellcheck="false" placeholder="host:puerto público">
         <button class="small pybbtn" id="pyb-gw-add">Guardar otro</button>
@@ -533,9 +561,9 @@ body.nobot .bot-ui{display:none!important}
       <div class="line" id="p2h-where"></div>
       <div class="line ro-hide" id="p2h-caps"></div>
       <div class="scroll"><table id="t-p2h"><thead><tr>
-        <th>Rig</th><th title="Lo que anuncia el vendedor">TH/s</th><th class="p2h-unit-day">sats/TH/día</th><th title="Frente al mercado de MRR (últimos 10 alquileres, con su fee). Negativo = P2Hash más barato">vs MRR</th><th title="Cada tramo se paga por adelantado">Tramo</th><th>Horas</th><th>Estado</th><th></th>
+        <th>Rig</th><th title="Lo que anuncia el hashmaker">TH/s</th><th class="p2h-unit-day">sats/TH/día</th><th title="Frente al mercado de MRR (últimos 10 alquileres, con su fee). Negativo = P2Hash más barato">vs MRR</th><th title="Cada tramo se paga por adelantado">Tramo</th><th>Horas</th><th>Estado</th><th></th>
       </tr></thead><tbody></tbody></table></div>
-      <div class="muted" style="font-size:12px;margin-top:6px" id="p2h-foot">Protocolo del PyBLØCK Hashrate Agent: cada tramo se paga por adelantado a la oferta BOLT12 del vendedor desde tu conexión de pago, y solo si tu gateway ve llegar el hash. Por defecto cada tramo espera tu clic; el pago automático exige activarlo y fijar los dos topes. Tu riesgo: un tramo.</div>
+      <div class="muted" style="font-size:12px;margin-top:6px" id="p2h-foot">Protocolo del PyBLØCK Hashrate Agent: cada tramo se paga por adelantado a la oferta BOLT12 del hashmaker desde tu conexión de pago, y solo si tu gateway ve llegar el hash. Por defecto cada tramo espera tu clic; el pago automático exige activarlo y fijar los dos topes. Tu riesgo: un tramo.</div>
       <div id="p2h-hist" style="margin-top:8px"></div>
       </div>
     </div>
@@ -588,8 +616,8 @@ body.nobot .bot-ui{display:none!important}
     <div class="cbody">
     <div class="atbar ro-hide" id="at-bar">
       <label class="switch" id="sw-at"><i></i><span id="at-label">ticket automático al terminar: apagado</span></label>
-      <label class="sub" title="Al terminar, publicar también las pruebas en el hilo de mensajes del alquiler (lo leen el dueño del rig y el soporte de MRR)"><input type="checkbox" id="at-msg"> publicar las pruebas al dueño</label>
-      <label class="sub" title="MRR pide avisar antes al dueño: un mensaje amable en el hilo del alquiler cuando a medio alquiler va claramente corto (una vez por alquiler)"><input type="checkbox" id="at-early"> avisar antes al dueño a medio alquiler</label>
+      <label class="sub" title="Al terminar, publicar también las pruebas en el hilo de mensajes del alquiler (lo leen el hashmaker y el soporte de MRR)"><input type="checkbox" id="at-msg"> publicar las pruebas al hashmaker</label>
+      <label class="sub" title="MRR pide avisar antes al hashmaker: un mensaje amable en el hilo del alquiler cuando a medio alquiler va claramente corto (una vez por alquiler)"><input type="checkbox" id="at-early"> avisar antes al hashmaker a medio alquiler</label>
       <span class="sub" id="at-early-cfg"></span>
       <span class="muted" id="at-rules" style="cursor:help;border-bottom:1px dotted var(--line2)"></span>
       <div class="atlog" id="at-log"></div>
@@ -644,7 +672,7 @@ body.nobot .bot-ui{display:none!important}
     </tr></thead><tbody></tbody></table></div>
     <div class="legend">
       <span><span class="tag mrr">MRR proxy</span> rig alquilado en MiningRigRentals (llega vía su proxy)</span>
-      <span><span class="tag pyb">PyBLOCK rental</span> hashrate alquilado en PyBLØCK (worker <span class="mono">pyb…</span> si lo pediste desde aquí)</span>
+      <span><span class="tag pyb">PyBLOCK rental</span> hashrate comprado en PyBLØCK (worker <span class="mono">pyb…</span> si lo pediste desde aquí)</span>
       <span><span class="tag p2h">P2Hash rental</span> rig alquilado por tramos en P2Hash desde aquí (worker <span class="mono">p2h…</span>)</span>
       <span><span class="tag own">propia</span> paga a una dirección tuya</span>
       <span><span class="tag foreign">ajena</span> alguien de la comunidad minando a su propia dirección</span>
@@ -1087,7 +1115,7 @@ function renderClients(gw, own, err){
 
 function renderRentals(mrr){
   const el=$('#rentals'); if(!mrr){ el.innerHTML='<div class="muted">'+T('MRR no disponible')+'</div>'; return; }
-  if(!mrr.rentals.length){ el.innerHTML = viewKey()!=='all' ? '<div class="muted">'+T('nada alquilado a {gw} ahora mismo', {gw:esc(gwName(viewKey()))})+'</div>' : '<div class="muted">'+T('sin rentas activas. Deposita saldo y el bot abrirá una en la siguiente pasada.')+'</div>'; return; }
+  if(!mrr.rentals.length){ el.innerHTML = viewKey()!=='all' ? '<div class="muted">'+T('ningún hashrate comprado hacia {gw} ahora mismo', {gw:esc(gwName(viewKey()))})+'</div>' : '<div class="muted">'+T('sin rentas activas. Deposita saldo y el bot abrirá una en la siguiente pasada.')+'</div>'; return; }
   el.innerHTML = mrr.rentals.map(r=>`<div class="rental">
     <div class="t"><b>${esc(r.rig_name)}</b> <span class="muted">rig ${esc(r.rig_id)} · ${esc(r.region)} · RPI ${esc(r.rpi)}</span> ${gwTag(r.gw)}${r.pool?' <span class="muted mono" title="'+esc(T('adonde apunta su pool en MRR'))+'">→ '+esc(r.pool)+'</span>':''} <span style="margin-left:auto" class="mono">#${esc(r.id)}</span></div>
     <div class="row" style="margin:8px 0"><span>${T('anunciado')} <b>${esc(r.advertised)}</b></span><span>${T('media MRR')} <b class="${(parseFloat(r.average_pct)||0)<80?'warn':'ok'}">${esc(r.average||'–')} (${esc(r.average_pct||'0')}%)</b></span><span>${T('pagado')} <b>${esc(r.paid)} ${esc(r.currency)}</b></span></div>
@@ -1607,7 +1635,7 @@ function priceLine(paid, renew, tipPaid, tipRenew, why, unit){
   if(paid==null && renew==null && !why) return '';
   const u=esc(unit||L().unit), n=v=>Math.round(v).toLocaleString('de-DE');   // 1.810: grouped also with 4 digits (es-ES does not)
   const cls = (paid!=null && renew!=null) ? (renew<=paid*1.005?'pg':'py') : '';
-  return `<div class="vprice"><span title="${esc(tipPaid)}">${T('alquilado a {price} {unit}/TH/día', {price:'<b>'+(paid!=null?n(paid):'–')+'</b>', unit:u})}</span>`
+  return `<div class="vprice"><span title="${esc(tipPaid)}">${T('comprado a {price} {unit}/TH/día', {price:'<b>'+(paid!=null?n(paid):'–')+'</b>', unit:u})}</span>`
     + ` · <span style="white-space:nowrap" title="${esc(tipRenew)}">${why?T('renovar: no, {why}', {why:esc(why)}):T('renovar a {price}', {price:'<b class="'+cls+'">'+(renew!=null?n(renew):'—')+'</b>'})}</span></div>`;
 }
 function mrrPrice(x){
@@ -1617,16 +1645,106 @@ function mrrPrice(x){
   return priceLine(r.paid_sat_th_day, r.renew_sat_th_day,
     T('Lo que pagaste ({paid} {coin} + {fee} % de comisión de MRR) entre {th} TH/s × {h} h', {paid:r.paid, coin:L().coin, fee, th:r.advertised_th, h:r.length_h}),
     T('Precio actual del rig en MRR por TH/día + {fee} % de comisión de MRR (lo mismo que cobra Extender). Se consulta cada 10 min.', {fee}),
-    r.extensions===false?T('el dueño no deja'):(room!=null&&room<1)?T('ya en el máximo'):'');
+    r.extensions===false?T('el hashmaker no deja'):(room!=null&&room<1)?T('ya en el máximo'):'');
 }
+// 1.8.0: the live rentals in the order they end, each with the TH/s it brings (the advertised
+// figure, as in "El próximo en terminar") and the rented TH/s still left right after it ends.
+// Rentals ending at the same time keep their own rows; ties go by rental id so the order holds.
+// <runway-steps>
+function runwaySteps(rs){
+  const live=(rs||[]).filter(x=>(+x.left_h||0)>0).map(x=>({id:x.id, rig:String(x.rig_name||''), left_h:+x.left_h, th:Math.max(0,+x.advertised_th||0)}))
+    .sort((a,b)=>a.left_h-b.left_h || String(a.id).localeCompare(String(b.id), undefined, {numeric:true}));
+  let rest=0;
+  for(let i=live.length-1;i>=0;i--){ live[i].after_th=rest; rest+=live[i].th; }   // summed from the end: no drift, exactly 0 after the last
+  return live;
+}
+// The same steps grouped by end time (within a minute): one drop on the chart per moment.
+function runwayDrops(steps){
+  const out=[];
+  steps.forEach(s=>{ const g=out[out.length-1];
+    if(g && s.left_h-g.left_h<1/60){ g.rentals.push(s); g.th+=s.th; g.after_th=s.after_th; }
+    else out.push({left_h:s.left_h, th:s.th, after_th:s.after_th, rentals:[s]}); });
+  return out;
+}
+// </runway-steps>
+function rwAt(h, t0){ return new Date((t0||Date.now())+h*3600e3).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); }
+let RW=null;
+function rwOpen(){ try{ return localStorage.getItem('mrrcc.runway')==='1'; }catch(e){ return false; } }
 // How long until no rental is left, and when the hashrate starts to drop.
-function runway(rs){
-  const live=rs.filter(x=>(x.left_h||0)>0); if(!live.length) return '';
-  const last=live.reduce((a,b)=>b.left_h>a.left_h?b:a), next=live.reduce((a,b)=>b.left_h<a.left_h?b:a);
-  const at=h=>new Date(Date.now()+h*3600e3).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-  return `<div class="runway">${T('Te queda hashrate alquilado para {time}', {time:'<b>'+fmtLeft(last.left_h)+'</b>'})} <span class="muted">(${T('hasta {when}, cuando acaba {rig}', {when:at(last.left_h), rig:esc(last.rig_name||'')})})</span>
-    <div class="muted" style="margin-top:4px">${T('El próximo en terminar: {rig} en {time}', {rig:'<b style="font-size:14px">'+esc(next.rig_name||'')+'</b>', time:fmtLeft(next.left_h)})} (−${next.advertised_th.toFixed(1)} TH/s)</div></div>`;
+function runway(rs, measured){
+  const steps=runwaySteps(rs); if(!steps.length){ RW=null; return ''; }
+  const last=steps[steps.length-1], next=steps[0], t0=Date.now(), at=h=>rwAt(h, t0);
+  const total=steps.reduce((s,x)=>s+x.th,0);
+  RW={steps, drops:runwayDrops(steps), total, measured:(measured!=null&&measured>0)?measured:null, t0};
+  // 1.8.1: one positive, decreasing column (what is left after each machine ends, like the chart);
+  // the rig and its end stacked on the left, what it brings only as a small positive note
+  const rows=steps.map(x=>`<tr${x.after_th<=0?' class="end"':''}><td class="rig"><span class="rn" title="${esc(x.rig)}">${esc(x.rig)}</span>
+      <small><span class="mono">${at(x.left_h)}</span> · ${T('en {time}', {time:fmtLeft(x.left_h)})} · ${T('aporta {th} TH/s', {th:x.th.toFixed(1)})}</small></td>
+      <td class="num">${x.after_th>0?'<b>'+x.after_th.toFixed(1)+'</b>':'<b class="muted" title="'+esc(T('se acaba el hashrate comprado'))+'">0</b>'}</td></tr>`).join('');
+  return `<div class="runway">${T('Te queda hashrate comprado para {time}', {time:'<b>'+fmtLeft(last.left_h)+'</b>'})} <span class="muted">(${T('hasta {when}, cuando acaba {rig}', {when:at(last.left_h), rig:esc(last.rig||'')})})</span>
+    <div class="muted" style="margin-top:4px">${T('El próximo en terminar: {rig} en {time}', {rig:'<b style="font-size:14px">'+esc(next.rig||'')+'</b>', time:fmtLeft(next.left_h)})} (${T('aporta {th} TH/s', {th:next.th.toFixed(1)})})</div>
+    <details class="rw-d" id="rw-d"${rwOpen()?' open':''}><summary>${T('Cómo va a ir bajando tu hashrate comprado')} <span class="muted">(${steps.length===1?T('{n} alquiler', {n:1}):T('{n} alquileres', {n:steps.length})})</span></summary>
+      <div class="rw-leg"><span><i></i>${T('comprado (lo pagado), si no alquilas más máquinas ni extiendes nada')}</span>${RW.measured!=null?'<span><i class="m"></i>'+T('llega ahora al gateway: {th} TH/s', {th:RW.measured.toFixed(1)})+'</span>':''}</div>
+      <div class="rw-wrap"><canvas id="rw-chart" height="200"></canvas><div class="rw-tip" id="rw-tip" hidden></div></div>
+      <table class="rw-t"><thead><tr><th>${T('Máquina y cuándo acaba')}</th><th class="num">${T('Te queda')}<small>TH/s</small></th></tr></thead><tbody>
+      <tr class="now"><td class="rig"><span class="rn">${T('Ahora')}</span><small class="mono">${at(0)}</small></td><td class="num"><b>${total.toFixed(1)}</b></td></tr>${rows}</tbody></table>
+    </details></div>`;
 }
+// The projected step chart, on a canvas like the panel's other charts. Rig names only reach the
+// canvas as text and the tooltip through esc().
+function drawRunway(){
+  const cv=$('#rw-chart'), d=$('#rw-d'); if(!cv || !RW || !d || !d.open) return;
+  const dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=200; if(!W) return;
+  cv.width=W*dpr; cv.height=H*dpr; const ctx=cv.getContext('2d'); ctx.scale(dpr,dpr); ctx.clearRect(0,0,W,H);
+  const {drops,total,measured}=RW, span=drops[drops.length-1].left_h;
+  const max=Math.max(total, measured||0, 0.1)*1.12, pad={l:52,r:14,t:14,b:26};
+  const x=h=>pad.l+h/(span||1)*(W-pad.l-pad.r), y=v=>H-pad.b-(v/max)*(H-pad.t-pad.b);
+  ctx.strokeStyle='rgba(25,215,255,.12)'; ctx.fillStyle='#7f8db0'; ctx.font='11px "JetBrains Mono",monospace'; ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){ const v=max*i/4, yy=y(v); ctx.beginPath(); ctx.moveTo(pad.l,yy); ctx.lineTo(W-pad.r,yy); ctx.stroke(); ctx.fillText((max<8?v.toFixed(1):v.toFixed(0))+'T',4,yy+4); }
+  const long=span>36, lab=h=>{ const dt=new Date(RW.t0+h*3600e3), hm=dt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    return long?dt.toLocaleDateString([], {weekday:'short',day:'numeric'})+' '+hm:hm; };
+  const lw=Math.max(...[0,.5,1].map(f=>ctx.measureText(lab(span*f)).width));      // as many labels as fit without touching (the end ones are pushed inwards)
+  const ticks=Math.max(1,Math.min(7,Math.floor((W-pad.l-pad.r)/(lw*1.5+18))));
+  for(let k=0;k<=ticks;k++){ const h=span*k/ticks, xx=x(h), l=lab(h);
+    ctx.strokeStyle='rgba(25,215,255,.07)'; ctx.beginPath(); ctx.moveTo(xx,pad.t); ctx.lineTo(xx,H-pad.b); ctx.stroke();
+    const tw=ctx.measureText(l).width; ctx.fillText(l, Math.max(pad.l-6, Math.min(xx-tw/2, W-pad.r-tw)), H-7); }
+  // the steps: flat while nothing ends, straight down when a rental ends
+  const path=[[0,total]]; let cur=total;
+  drops.forEach(g=>{ path.push([g.left_h,cur]); cur=g.after_th; path.push([g.left_h,cur]); });
+  const grad=ctx.createLinearGradient(0,pad.t,0,H-pad.b); grad.addColorStop(0,'rgba(25,215,255,.42)'); grad.addColorStop(.7,'rgba(25,215,255,.10)'); grad.addColorStop(1,'rgba(25,215,255,0)');
+  ctx.beginPath(); ctx.moveTo(x(0),y(0)); path.forEach(([h,v])=>ctx.lineTo(x(h),y(v))); ctx.lineTo(x(span),y(0)); ctx.closePath(); ctx.fillStyle=grad; ctx.fill();
+  ctx.save(); ctx.shadowColor='rgba(25,215,255,.9)'; ctx.shadowBlur=8; ctx.beginPath(); path.forEach(([h,v],i)=>i?ctx.lineTo(x(h),y(v)):ctx.moveTo(x(h),y(v)));
+  ctx.strokeStyle='#7eeaff'; ctx.lineWidth=2; ctx.stroke(); ctx.restore();
+  drops.forEach(g=>{ ctx.beginPath(); ctx.arc(x(g.left_h),y(g.after_th),2.8,0,Math.PI*2); ctx.fillStyle=RW.hover===g?'#fff':'#19d7ff'; ctx.fill(); });
+  if(measured!=null){ ctx.setLineDash([6,5]); ctx.strokeStyle='rgba(255,179,71,.85)'; ctx.lineWidth=1.4; ctx.beginPath(); ctx.moveTo(pad.l,y(measured)); ctx.lineTo(W-pad.r,y(measured)); ctx.stroke(); ctx.setLineDash([]); }
+  if(RW.hover){ const xx=x(RW.hover.left_h); ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(xx,pad.t); ctx.lineTo(xx,H-pad.b); ctx.stroke(); }
+  RW.geom={x, pad, W, span};
+}
+// Tooltip: the drop nearest to the pointer (rig, when, TH/s it takes and what is left).
+function rwHover(ev){
+  const cv=$('#rw-chart'), tip=$('#rw-tip'); if(!cv||!tip||!RW||!RW.geom) return;
+  const r=cv.getBoundingClientRect(), px=ev.clientX-r.left, {x}=RW.geom;
+  let best=null, bd=1e9; RW.drops.forEach(g=>{ const dd=Math.abs(x(g.left_h)-px); if(dd<bd){ bd=dd; best=g; } });
+  if(!best || bd>40){ rwLeave(); return; }
+  if(RW.hover!==best){ RW.hover=best; drawRunway(); }
+  const names=best.rentals.slice(0,6).map(s=>'<b>'+esc(s.rig)+'</b> <span class="muted">'+T('aporta {th} TH/s', {th:s.th.toFixed(1)})+'</span>').join('<br>')
+    +(best.rentals.length>6?'<br><span class="muted">'+T('y {n} más', {n:best.rentals.length-6})+'</span>':'');
+  tip.innerHTML=`<div class="muted mono" style="font-size:11.5px">${rwAt(best.left_h, RW.t0)} · ${T('en {time}', {time:fmtLeft(best.left_h)})}</div>`
+    +`<div>${best.rentals.length>1?T('acaban:'):T('acaba:')}</div>${names}`
+    +`<div style="margin-top:4px">${best.after_th>0?T('te quedan {th} TH/s comprados', {th:'<b>'+best.after_th.toFixed(1)+'</b>'}):T('se acaba el hashrate comprado')}</div>`;
+  tip.hidden=false;
+  const tw=tip.offsetWidth, cx=x(best.left_h);
+  tip.style.left=Math.max(0, Math.min(cx+12, r.width-tw))+'px'; tip.style.top='8px';
+  if(cx+12+tw>r.width && cx-12-tw>=0) tip.style.left=(cx-12-tw)+'px';
+}
+function rwLeave(){ const tip=$('#rw-tip'); if(tip) tip.hidden=true; if(RW && RW.hover){ RW.hover=null; drawRunway(); } }
+function rwWire(){
+  const d=$('#rw-d'), cv=$('#rw-chart'); if(!d) return;
+  d.ontoggle=()=>{ try{ localStorage.setItem('mrrcc.runway', d.open?'1':'0'); }catch(e){} if(d.open) drawRunway(); };
+  if(cv){ cv.onpointermove=rwHover; cv.onpointerdown=rwHover; cv.onpointerleave=rwLeave; }
+  drawRunway();
+}
+window.addEventListener('resize', ()=>drawRunway());
 function auditRs(){ const k=viewKey(), rs=(audit&&audit.rentals)||[]; return k==='all'?rs.slice():rs.filter(x=>x.gw===k); }
 function renderAudit(){
   document.body.classList.toggle('noaudit', !audit || !audit.enabled);
@@ -1639,7 +1757,7 @@ function renderAudit(){
   const shared=rs.length-ev.length;
   const mx=Math.max(c,m,d,1);
   const bar=(cls,lab,v)=>`<div class="vb ${cls}"><span>${lab}</span><div class="tr"><i style="width:${(v/mx*100).toFixed(1)}%"></i></div><b>${v.toFixed(1)} TH/s</b></div>`;
-  $('#cotejo').innerHTML = !rs.length ? '<div class="muted">'+(viewKey()!=='all'?T('nada alquilado a {gw} ahora mismo', {gw:esc(gwName(viewKey()))}):T('sin rentas activas en MRR'))+'</div>'+pybCotejo(0) : `<div class="big3">
+  $('#cotejo').innerHTML = !rs.length ? '<div class="muted">'+(viewKey()!=='all'?T('ningún hashrate comprado hacia {gw} ahora mismo', {gw:esc(gwName(viewKey()))}):T('sin rentas activas en MRR'))+'</div>'+pybCotejo(0) : `<div class="big3">
      <div><div class="muted" style="font-size:12px;letter-spacing:2px;text-transform:uppercase">${T('llega al gateway')}</div>
        <div class="n" style="color:var(--accent2);text-shadow:0 0 14px rgba(247,147,26,.6)">${d.toFixed(1)} TH/s</div>
        <div class="muted">${T('{a}% de lo pagado', {a:c?(d/c*100).toFixed(1):'–'})} · ${T('{b}% de lo que dice MRR', {b:m?(d/m*100).toFixed(1):'–'})}</div></div>
@@ -1649,7 +1767,8 @@ function renderAudit(){
        ${audit.sync&&audit.sync.error?'<div class="bad" style="margin-top:6px">MRR: '+monoVars(esc(tsrv(audit.sync.error)))+'</div>':''}
        ${shared&&audit.sync&&audit.sync.hint?'<div class="muted" style="margin-top:6px;font-size:12.5px">'+monoVars(esc(tsrv(audit.sync.hint)))+'</div>'
         :shared?'<div class="muted" style="margin-top:6px;font-size:12px">'+T('Los de worker compartido no se miden: pon en tu perfil de pool de MRR el usuario {user} y MRR le dará a cada alquiler su número como worker.', {user:'<span class="mono">address.mrr{#rnid}</span>'})+'</div>':''}</div>
-     ${runway(rs)}${pybCotejo(c)}</div>`;
+     ${runway(rs, ev.length?d:null)}${pybCotejo(c)}</div>`;
+  rwWire();
   const mx2=Math.max(1,...rs.map(x=>Math.max(x.advertised_th,x.mrr_average_th||0,x.analysis?x.analysis.delivered_th:0)));
   const b2=(cls,lab,v,ex)=>`<div class="vb ${cls}"><span>${lab}</span><div class="tr"><i style="width:${((v||0)/mx2*100).toFixed(1)}%"></i></div><b>${v==null?'–':v.toFixed(2)}${ex||''}</b></div>`;
   rs.sort((p,q)=>q.advertised_th-p.advertised_th);
@@ -1664,7 +1783,7 @@ function renderAudit(){
       ${x.address?'<div class="addr" title="'+T('address a la que mina este alquiler')+'">→ '+esc(x.address)+'</div>':''}
       ${a.partial?'<div class="muted" style="font-size:11.5px">'+T('medido desde {when}', {when:new Date(a.observed_from*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})+'</div>':''}
       ${(()=>{ const room=(x.max_h!=null&&x.length_h!=null)?Math.floor(parseFloat(x.max_h)-x.length_h):null;
-         const why=!x.extensions?T('El dueño del rig no permite extender'):(room!=null&&room<1)?T('Ya está en el máximo de horas del rig ({h} h)', {h:x.max_h}):'';
+         const why=!x.extensions?T('El hashmaker no permite extender'):(room!=null&&room<1)?T('Ya está en el máximo de horas del rig ({h} h)', {h:x.max_h}):'';
          return `<div class="row rw" style="margin-top:6px;flex-wrap:nowrap" title="${esc(why)}"><input type="number" step="1" min="1" ${room>0?'max="'+room+'"':''} value="${room>0?Math.min(24,room):24}" style="width:70px" id="vext-${esc(x.id)}" ${why?'disabled':''}><span class="muted">h</span>
         <button class="small primary" data-vext="${esc(x.id)}" ${why?'disabled':''}>${T('Extender')}</button>${why?'<span class="muted" style="font-size:11.5px">'+esc(why)+'</span>':room!=null?'<span class="muted" style="font-size:11.5px">'+T('hasta {n} h más', {n:room})+'</span>':''}</div>`; })()}</div>
       <div class="vmid"><div class="left ${(x.left_h||0)<6?'soon':''}" title="${T('Tiempo que le queda a este alquiler')}"><b>${fmtLeft(x.left_h||0)}</b><span>${T('quedan')}</span></div><div class="vface">${face(x)}${star}</div><div class="vbars">${b2('c',T('pagado'),x.advertised_th)}${b2('m',T('MRR dice'),x.mrr_average_th)}${b2('d','gateway',a.delivered_th, a.rel_err_pct?' <span class="muted">±'+a.rel_err_pct.toFixed(0)+'%</span>':'')}</div></div>
@@ -1679,7 +1798,7 @@ function renderAudit(){
     const id=b.dataset.vext, hours=parseFloat($('#vext-'+id).value);
     try{
       const q = await api('/api/extend',{rental:id,hours,quote_only:true}); const c=q.quote||{};
-      if(c.extensions===false){ toast(T('El dueño del rig no permite extender'),true); return; }
+      if(c.extensions===false){ toast(T('El hashmaker no permite extender'),true); return; }
       if(c.room_h!=null && hours>c.room_h){ toast(T('Como mucho {n} h más (máximo del rig)', {n:Math.floor(c.room_h)}),true); return; }
       const cost=c.cost_sats!=null?'≈ '+Math.round(c.cost_sats).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.')+' Spamsuits':T('(MRR lo calcula al extender)');
       if(!await confirmDlg(`<b>${T('Extender alquiler #{id} {h} h', {id, h:hours})}</b><p>${T('Coste: {cost} (precio actual del rig con la comisión de MRR; el cargo exacto lo hace MRR)', {cost:'<b>'+cost+'</b>'})} · ${T('total tras extender: {h} h', {h:c.new_hrs})}</p><p class="muted">${T('Solo se extiende si confirmas.')}</p>`)) return;
@@ -1808,7 +1927,7 @@ async function loadHistory(){
     const fmtMk=x=>x?new Date(x.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
     // 1.6.7: the automatic notice is shown next to a manual mark too, and when there was none, why
     const SKIP={'no audit figures':T('sin datos del gateway (sin worker)'),'too few shares to judge':T('muy pocas shares para juzgar'),'within statistical noise':T('dentro del margen estadístico'),'not below the threshold':T('llegó lo pagado'),'not an MRR rental':''};
-    const autoTag = auto ? `<span class="tkauto" title="${T('Ticket automático: aviso con las pruebas el {when}', {when:fmtMk(tk)})}${tk.message_sent?' · '+T('pruebas enviadas al dueño por el chat del alquiler'):(tk.error?' · '+T('mensaje al dueño NO enviado: {err}', {err:esc(tsrv(tk.error))}):' · '+T('mensaje al dueño apagado'))}">🎫 ${T('aviso auto')} ✓${tk.message_sent?' · '+T('dueño')+' ✓':''}</span>` : '';
+    const autoTag = auto ? `<span class="tkauto" title="${T('Ticket automático: aviso con las pruebas el {when}', {when:fmtMk(tk)})}${tk.message_sent?' · '+T('pruebas enviadas al hashmaker por el chat del alquiler'):(tk.error?' · '+T('mensaje al hashmaker NO enviado: {err}', {err:esc(tsrv(tk.error))}):' · '+T('mensaje al hashmaker apagado'))}">🎫 ${T('aviso auto')} ✓${tk.message_sent?' · '+T('hashmaker')+' ✓':''}</span>` : '';
     const skip = !auto && !(tk&&tk.verdict==='refunded') && h.notice_skip!=null ? (h.notice_skip ? SKIP[h.notice_skip]||tsrv(h.notice_skip) : (hist.notice_on?T('aviso pendiente (a las 8,5 h del final)'):T('aviso automático apagado'))) : '';
     const skipTag = skip ? `<div class="muted" style="font-size:11px" title="${T('Por qué no salió el aviso automático de ticket')}">${T('sin aviso: {why}', {why:esc(skip)})}</div>` : '';
     const tkCell = isP ? '<span class="muted">–</span>'
@@ -1817,7 +1936,7 @@ async function loadHistory(){
       : `<button class="tkmark ro-hide" data-tkmark="${esc(h.rental_id)}" data-on="1" title="${T('Marca que abriste ticket para este alquiler (por ejemplo en la web de MRR)')}">☐ ${T('ticket abierto')}</button>${skipTag}`;
     const left=h.end_unix ? (h.end_unix+12*3600-Date.now()/1000)/3600 : -1;
     return `<tr>
-    <td>${face({advertised_th:h.advertised_th,mrr_average_th:h.mrr_average_th,analysis:h.delivered_th!=null?{delivered_th:h.delivered_th}:null}, isH?T('el vendedor'):isP?'PyBLØCK':'MRR').replace('class="face"','class="face" style="width:30px;height:30px"')}</td>
+    <td>${face({advertised_th:h.advertised_th,mrr_average_th:h.mrr_average_th,analysis:h.delivered_th!=null?{delivered_th:h.delivered_th}:null}, isH?T('el hashmaker'):isP?'PyBLØCK':'MRR').replace('class="face"','class="face" style="width:30px;height:30px"')}</td>
     <td>${isH?'<span class="tag p2h">P2Hash</span> <b>'+esc(String(h.rig_name||'').replace(/^P2Hash /,''))+'</b>':isP?'<span class="tag pyb">PyBLØCK</span> <b>'+esc(String(h.rig_name||'').replace(/^PyBLØCK /,''))+'</b>'
          :`<a class="rn" href="https://www.miningrigrentals.com/rental/${esc(h.rental_id)}" target="_blank" rel="noopener">${esc(h.rig_name||h.rig_id)} ↗</a>`}</td>
     <td>${fmtD(h.end_unix)}</td><td>${fmtH((h.end_unix-h.start_unix)/3600)}</td>
@@ -1899,20 +2018,20 @@ loadSetup(true); setInterval(()=>loadSetup(false), 120000);
 function isSad(x){ const a=x.analysis; return !!(a && a.delivered_th!=null && x.advertised_th && a.delivered_th<x.advertised_th*0.95 && ['short','nothing'].includes(a.verdict)); }
 function ticketInfo(x){
   const t=((state&&state.autoticket&&state.autoticket.log)||[]).find(y=>String(y.rental_id)===String(x.id)+':early');
-  const done=t?`<div class="muted" style="font-size:11px;margin-top:4px" title="${esc(tsrv(t.error||''))}">📨 ${t.message_sent?T('dueño avisado'):'<span class="bad">'+T('aviso al dueño falló')+'</span>'} ${new Date(t.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`:'';
+  const done=t?`<div class="muted" style="font-size:11px;margin-top:4px" title="${esc(tsrv(t.error||''))}">📨 ${t.message_sent?T('hashmaker avisado'):'<span class="bad">'+T('aviso al hashmaker falló')+'</span>'} ${new Date(t.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`:'';
   const mk=((typeof hist!=='undefined'&&hist&&hist.ticket_marks)||{})[String(x.id)];
   const mkd=mk?`<div class="tkauto" style="margin-top:4px" title="${mk.how==='panel'?T('Abierto con el botón del panel'):T('Marcado a mano')}">🎫 ${T('ticket abierto')} ${new Date(mk.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`:'';
   // 1.7.3: this rental's own mid-rental warning (off, or its own point of the rental)
   const at=(state&&state.autoticket)||{}, ov=(at.rentals||{})[String(x.id)]||{};
   const gp=Math.round(((at.settings||{}).min_fraction||0.5)*100);
-  const own=(at.warn_early&&!t)?`<div style="margin-top:4px"><button class="small" data-earlycfg="${esc(x.id)}" title="${T('Aviso al dueño a medio alquiler para este alquiler: apagarlo o darle su propio punto')}">📨 ${ov.off?T('aviso apagado'):T('aviso al {p} %', {p:ov.pct!=null?Math.round(ov.pct):gp})+(ov.pct!=null?' *':'')}</button></div>`:'';
+  const own=(at.warn_early&&!t)?`<div style="margin-top:4px"><button class="small" data-earlycfg="${esc(x.id)}" title="${T('Aviso al hashmaker a medio alquiler para este alquiler: apagarlo o darle su propio punto')}">📨 ${ov.off?T('aviso apagado'):T('aviso al {p} %', {p:ov.pct!=null?Math.round(ov.pct):gp})+(ov.pct!=null?' *':'')}</button></div>`:'';
   return (isSad(x)?`<div style="margin-top:6px"><button class="small tkbtn" data-ticket="${esc(x.id)}" title="${T('Prepara el texto con las pruebas y abre el alquiler en MRR')}">${T('Abrir ticket')}</button></div>`:'')+mkd+done+own;
 }
 async function earlyCfg(id){
   const at=(state&&state.autoticket)||{}, ov=(at.rentals||{})[String(id)]||{};
   const gp=Math.round(((at.settings||{}).min_fraction||0.5)*100);
   const ok=await confirmDlg(`<b>${T('Aviso a medio alquiler · #{id}', {id:esc(id)})}</b>
-    <p><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="ec-off" style="width:auto;margin:0" ${ov.off?'checked':''}> ${T('no avisar al dueño en este alquiler')}</label></p>
+    <p><label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="ec-off" style="width:auto;margin:0" ${ov.off?'checked':''}> ${T('no avisar al hashmaker en este alquiler')}</label></p>
     <p>${T('pasado el')} <input id="ec-pct" type="number" min="1" max="99" step="1" value="${ov.pct!=null?Math.round(ov.pct):''}" placeholder="${gp}" style="width:70px"> ${T('% del alquiler (vacío = el general, {p} %)', {p:gp})}</p>`, {yes:T('Guardar')});
   if(!ok) return;
   try{ await api('/api/tickets/rental',{rental_id:String(id), off:$('#ec-off').checked, pct:$('#ec-pct').value.trim()}); toast(T('Guardado para este alquiler')); await refresh(); if(audit) renderAudit(); }catch(e){ toast(e.message,true); }
@@ -1925,7 +2044,7 @@ async function openTicket(id){
     const left=d.end_unix?(d.end_unix+12*3600-Date.now()/1000)/3600:null;
     $('#tk-head').innerHTML = `<b>${T('Ticket para el alquiler #{id}', {id:esc(id)})}</b>
       <p class="muted" style="font-size:12.5px;margin:6px 0 8px">${T('MRR no deja abrir tickets por su API: copia este texto y pégalo en el ticket del alquiler (botón de ticket en su página de MRR).')}
-      ${d.refunded?'<b class="ok">'+T('MRR ya lo ha reembolsado ({info}): no hace falta ticket.', {info:esc(d.refund_info||'')})+'</b> ':''}${d.active?T('El alquiler sigue en marcha: MRR pide avisar antes al dueño y <b>solo revisa reembolsos cuando termina</b> (hasta 12 h después).'):T('Plazo de MRR para reclamar: {left} (12 h tras terminar).', {left:(left>0?'<b>'+T('quedan {t}', {t:fmtLeft(left)})+'</b>':'<span class="bad">'+T('pasado')+'</span>')})}</p>`;
+      ${d.refunded?'<b class="ok">'+T('MRR ya lo ha reembolsado ({info}): no hace falta ticket.', {info:esc(d.refund_info||'')})+'</b> ':''}${d.active?T('El alquiler sigue en marcha: MRR pide avisar antes al hashmaker y <b>solo revisa reembolsos cuando termina</b> (hasta 12 h después).'):T('Plazo de MRR para reclamar: {left} (12 h tras terminar).', {left:(left>0?'<b>'+T('quedan {t}', {t:fmtLeft(left)})+'</b>':'<span class="bad">'+T('pasado')+'</span>')})}</p>`;
     $('#tk-text').value=d.text; $('#tk-dlg').showModal();
   }catch(e){ toast(e.message,true); }
 }
@@ -1949,17 +2068,17 @@ function renderAutoTicket(t){
   $('#at-rules').textContent=T('al terminar, si llegó < {pct} % más allá del ruido ({sg} σ) y MRR no lo ha reembolsado · plazo {h} h · una vez por alquiler', {pct:s.max_pct||100, sg, h:s.window_h||12});
   $('#at-rules').title=T('Cómo se decide: las shares llegan al azar (proceso de Poisson), así que un rig que entrega justo el 100 % se mide unas veces por encima y otras por debajo, más o menos 1/√(shares esperadas): con 10.000 shares esperadas, ±1 %. Por eso no basta con «menos del 100 %»: se avisa solo si faltan más de {sg} desviaciones (shares esperadas − recibidas > {sg}·√esperadas), algo que a un rig que cumplió le pasa ~1 de cada 700 veces, y además por debajo del {pct} %. Se mira tras terminar (MRR solo revisa entregas parciales cuando el alquiler acaba y da 12 h para reclamar), {after} h después del final: MRR revisa sola los alquileres cortos y reembolsa al acabar o hasta ~8 h después (pide esperar su revisión antes de abrir ticket). Se salta si MRR ya lo reembolsó (marca del alquiler o un Credit/Refund en tus movimientos). El botón «Abrir ticket» del historial está disponible desde el primer momento.', {sg, pct:s.max_pct||100, after:s.after_end_h!=null?s.after_end_h:8.5});
   const lg=(t.log||[]).filter(x=>!String(x.rental_id).endsWith(':early')&&x.verdict!=='refunded');
-  $('#at-log').innerHTML = lg.length ? T('Últimos avisos:')+' '+lg.slice(0,5).map(x=>`#${esc(x.rental_id)} ${new Date(x.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} (${(x.pct||0).toFixed(1)} %${x.message_sent?', '+T('pruebas al dueño'):x.error?', '+T('mensaje falló'):''})`).join(' · ') : '';
+  $('#at-log').innerHTML = lg.length ? T('Últimos avisos:')+' '+lg.slice(0,5).map(x=>`#${esc(x.rental_id)} ${new Date(x.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} (${(x.pct||0).toFixed(1)} %${x.message_sent?', '+T('pruebas al hashmaker'):x.error?', '+T('mensaje falló'):''})`).join(' · ') : '';
 }
 $('#sw-at').onclick=async()=>{ const on=!(state&&state.autoticket&&state.autoticket.enabled);
   if(on && !await confirmDlg(`<b>${T('Encender el ticket automático al terminar')}</b><p>${T('Cuando un alquiler de MRR termine entregando menos de lo pagado más allá del ruido estadístico, y MRR no lo haya reembolsado, el panel guardará las pruebas (pagado · MRR · DATUM) y te mandará por Telegram el texto del ticket con el tiempo que te queda de las 12 h. Una vez por alquiler.')}</p><p class="muted">${T('MRR no tiene API de tickets: el ticket lo abres tú, con el texto ya preparado.')}</p>`)) return;
   try{ await api('/api/tickets/settings',{enabled:on}); toast(on?T('Ticket automático encendido'):T('Ticket automático apagado')); refresh(); }catch(e){ toast(e.message,true); } };
 $('#at-msg').onchange=async ev=>{ const on=ev.target.checked;
-  if(on && !await confirmDlg('<b>'+T('Publicar las pruebas al dueño')+'</b><p>'+T('Con cada aviso al terminar, el panel publicará las pruebas en el hilo de mensajes del alquiler en MRR (PUT /rental/&lt;id&gt;/message). Lo leen el dueño del rig y el soporte de MRR.')+'</p>')){ ev.target.checked=false; return; }
+  if(on && !await confirmDlg('<b>'+T('Publicar las pruebas al hashmaker')+'</b><p>'+T('Con cada aviso al terminar, el panel publicará las pruebas en el hilo de mensajes del alquiler en MRR (PUT /rental/&lt;id&gt;/message). Lo leen el hashmaker y el soporte de MRR.')+'</p>')){ ev.target.checked=false; return; }
   try{ await api('/api/tickets/settings',{message_owner:on}); refresh(); }catch(e){ ev.target.checked=!on; toast(e.message,true); } };
 $('#at-early').onchange=async ev=>{ const on=ev.target.checked;
   const es=(state&&state.autoticket&&state.autoticket.settings)||{};
-  if(on && !await confirmDlg('<b>'+T('Avisar antes al dueño')+'</b><p>'+T('MRR pide contactar con el dueño antes de nada. Si pasado el {prog} % del alquiler (rig en línea) uno va claramente corto (por debajo del {max} %, 3 σ), el panel le dejará un mensaje amable con las cifras en el hilo del alquiler, una sola vez, y te avisará por Telegram.', {prog:Math.round((es.min_fraction||0.5)*100), max:es.early_max_pct||95})+'</p>')){ ev.target.checked=false; return; }
+  if(on && !await confirmDlg('<b>'+T('Avisar antes al hashmaker')+'</b><p>'+T('MRR pide contactar con el hashmaker antes de nada. Si pasado el {prog} % del alquiler (rig en línea) uno va claramente corto (por debajo del {max} %, 3 σ), el panel le dejará un mensaje amable con las cifras en el hilo del alquiler, una sola vez, y te avisará por Telegram.', {prog:Math.round((es.min_fraction||0.5)*100), max:es.early_max_pct||95})+'</p>')){ ev.target.checked=false; return; }
   try{ await api('/api/tickets/settings',{warn_early:on}); refresh(); }catch(e){ ev.target.checked=!on; toast(e.message,true); } };
 // Rentals from other markets seen on the gateway (no order here: measured only)
 function renderOthers(os){
@@ -1998,7 +2117,7 @@ let p2h=null, p2hHours={}, p2hTick=null;
 // coin. They are compared through alt_price (how many BLAKE2b coins one MRR coin buys), if set.
 function xbtUnit(){ return L().alt || 'sats BTC'; }
 function xbtToMrr(v){ return (state && state.alt_rate) ? v/state.alt_rate : null; }
-function p2hTip(L){ const v={pk:L.pubkey.slice(0,12), n:L.relays, at:new Date(L.updated*1000).toLocaleTimeString()}; return L.relays>1?T('Vendedor {pk}… · anuncio visto en {n} relays · actualizado {at}', v):T('Vendedor {pk}… · anuncio visto en {n} relay · actualizado {at}', v); }
+function p2hTip(L){ const v={pk:L.pubkey.slice(0,12), n:L.relays, at:new Date(L.updated*1000).toLocaleTimeString()}; return L.relays>1?T('Hashmaker {pk}… · anuncio visto en {n} relays · actualizado {at}', v):T('Hashmaker {pk}… · anuncio visto en {n} relay · actualizado {at}', v); }
 const P2H_ST={available:T('libre'),rented:T('alquilado'),offline:T('sin rig'),stale:T('sin renovar')};
 function renderP2h(d){
   p2h = d && d.enabled ? d : null;
@@ -2023,7 +2142,7 @@ function renderP2h(d){
   // gateway
   $('#p2h-where').innerHTML = p2h.gateway
     ? `${T('Mina a tu gateway {gw} como {user}', {gw:'<span class="mono">'+esc(p2h.gateway)+'</span>', user:'<span class="mono">'+esc(p2h.address||'¿?')+'.'+esc(p2h.worker_prefix)+'…</span>'})} <span class="muted">(${esc(tsrv(p2h.address_source||''))})</span>
-       <button class="small" id="p2h-check" title="${T('La misma prueba que hace el vendedor antes de aceptar: subscribe + authorize a tu gateway público. Desde dentro de tu red puede fallar si el router no hace NAT loopback.')}">${T('Probar gateway')}</button> <span id="p2h-checkres"></span>`
+       <button class="small" id="p2h-check" title="${T('La misma prueba que hace el hashmaker antes de aceptar: subscribe + authorize a tu gateway público. Desde dentro de tu red puede fallar si el router no hace NAT loopback.')}">${T('Probar gateway')}</button> <span id="p2h-checkres"></span>`
     : '<span class="warn">'+T('Falta el gateway público ({a} o {b} en config.json).', {a:'<span class="mono">pyblock.gateway</span>', b:'<span class="mono">p2hash.gateway</span>'})+'</span>';
   const ck=$('#p2h-check'); if(ck) ck.onclick=async()=>{ $('#p2h-checkres').textContent=T('probando…');
     try{ const r=await api('/api/p2hash/check'); $('#p2h-checkres').innerHTML=r.ok?'<span class="ok">✓ '+T('responde')+'</span>':'<span class="bad">✗ '+esc(r.why?tsrv(r.why):T('no responde'))+'</span>'; }catch(e){ $('#p2h-checkres').innerHTML='<span class="bad">'+esc(e.message)+'</span>'; } };
@@ -2034,7 +2153,7 @@ function renderP2h(d){
     <span class="muted">${T('gastado en 24 h: {spent} {unit} · se paga si llega ≥ {pct} % de lo anunciado', {spent:(p2h.spent_24h||0).toLocaleString(), unit:esc(xbtUnit()), pct:Math.round((p2h.min_pct||0.5)*100)})}</span>`;
   const cs=$('#p2h-capsave'); if(cs) cs.onclick=async()=>{ try{ await api('/api/p2hash/caps',{rental_sats:+$('#p2h-cap-r').value||0, day_sats:+$('#p2h-cap-d').value||0}); toast(T('Topes guardados')); refresh(); }catch(e){ toast(e.message,true); } };
   const sw=$('#p2h-sw'); if(sw) sw.onclick=async()=>{ const on=!p2h.autopay;
-    if(on && !await confirmDlg(`<b>${T('Encender el pago automático de tramos')}</b><p>${T('Solo afecta a los alquileres que pidas marcando «pago automático». En ellos el panel pagará cada tramo sin preguntarte, siempre que: sea del vendedor y del alquiler en marcha, el siguiente en orden, para la oferta del anuncio, al precio anunciado (+1 %), dentro de las horas compradas y de tus topes ({r} por alquiler, {d} por 24 h), y que tu gateway haya visto al menos el {pct} % del hash anunciado desde el pago anterior.', {r:(c.rental_sats||0).toLocaleString(), d:(c.day_sats||0).toLocaleString(), pct:Math.round((p2h.min_pct||0.5)*100)})}</p><p class="muted">${T('Tu riesgo por alquiler es un tramo. La conexión de pago tiene además su propio presupuesto en tu hub.')}</p>`)) return;
+    if(on && !await confirmDlg(`<b>${T('Encender el pago automático de tramos')}</b><p>${T('Solo afecta a los alquileres que pidas marcando «pago automático». En ellos el panel pagará cada tramo sin preguntarte, siempre que: sea del hashmaker y del alquiler en marcha, el siguiente en orden, para la oferta del anuncio, al precio anunciado (+1 %), dentro de las horas compradas y de tus topes ({r} por alquiler, {d} por 24 h), y que tu gateway haya visto al menos el {pct} % del hash anunciado desde el pago anterior.', {r:(c.rental_sats||0).toLocaleString(), d:(c.day_sats||0).toLocaleString(), pct:Math.round((p2h.min_pct||0.5)*100)})}</p><p class="muted">${T('Tu riesgo por alquiler es un tramo. La conexión de pago tiene además su propio presupuesto en tu hub.')}</p>`)) return;
     try{ await api('/api/p2hash/autopay',{on}); toast(on?T('Pago automático encendido'):T('Pago automático apagado')); refresh(); }catch(e){ toast(e.message,true); } };
   // listings
   const ref=pyb&&pyb.catalog&&pyb.catalog.mrr_ref, xu=xbtUnit();
@@ -2061,7 +2180,7 @@ function renderP2h(d){
   act.innerHTML = p2h.active ? p2hActive(p2h.active) : '';
   const pb=$('#p2h-pay'); if(pb) pb.onclick=async()=>{ pb.disabled=true; pb.textContent=T('pagando…');
     try{ const r=await api('/api/p2hash/pay',{n:+pb.dataset.n}); toast(r.ok?T('Tramo {n} pagado', {n:pb.dataset.n}):T('No se pagó: {err}', {err:tsrv(r.error||'')}), !r.ok); }catch(e){ toast(e.message,true); } refresh(); };
-  const st=$('#p2h-stop'); if(st) st.onclick=async()=>{ if(!await confirmDlg('<b>'+T('Parar el alquiler P2Hash')+'</b><p>'+T('Se avisa al vendedor (cancel) y no se paga ningún tramo más: el rig vuelve a su casa. Lo ya pagado no se devuelve.')+'</p>')) return;
+  const st=$('#p2h-stop'); if(st) st.onclick=async()=>{ if(!await confirmDlg('<b>'+T('Parar el alquiler P2Hash')+'</b><p>'+T('Se avisa al hashmaker (cancel) y no se paga ningún tramo más: el rig vuelve a su casa. Lo ya pagado no se devuelve.')+'</p>')) return;
     try{ await api('/api/p2hash/stop',{}); toast(T('Alquiler parado')); refresh(); }catch(e){ toast(e.message,true); } };
   clearInterval(p2hTick); if(p2h.active) p2hTick=setInterval(p2hCount,1000); p2hCount();
 }
@@ -2070,14 +2189,14 @@ function p2hActive(r){
   const a=r.analysis, gwv=a&&a.delivered_th!=null?a.delivered_th:r.gateway_th, mx=Math.max(0.001,r.ths||0,gwv||0);
   const bar=(cls,lab,v,tip)=>`<div class="vb ${cls}"${tip?' title="'+esc(tip)+'"':''}><span>${lab}</span><div class="tr"><i style="width:${((v||0)/mx*100).toFixed(1)}%"></i></div><b>${v==null?'–':v.toFixed(2)}</b></div>`;
   const left=r.ends?(r.ends-Date.now()/1000)/3600:null, pend=r.pending;
-  const fc=a&&a.delivered_th!=null?face({advertised_th:r.ths, mrr_average_th:null, analysis:a}, T('el vendedor')):'';
-  const tr=(r.pays||[]).map(p=>{ const t=(r.tranches||[]).find(x=>x.n===p.n); return `#${p.n} <b>${p.sats.toLocaleString()}</b> ${esc(xbtUnit())} ${new Date(p.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}${t?' · '+T('gateway {th} TH/s · vendedor {shares} shares', {th:'<b>'+t.ths.toFixed(2)+'</b>', shares:t.seller_shares}):''}`; }).reverse().join('<br>');
+  const fc=a&&a.delivered_th!=null?face({advertised_th:r.ths, mrr_average_th:null, analysis:a}, T('el hashmaker')):'';
+  const tr=(r.pays||[]).map(p=>{ const t=(r.tranches||[]).find(x=>x.n===p.n); return `#${p.n} <b>${p.sats.toLocaleString()}</b> ${esc(xbtUnit())} ${new Date(p.at*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}${t?' · '+T('gateway {th} TH/s · hashmaker {shares} shares', {th:'<b>'+t.ths.toFixed(2)+'</b>', shares:t.seller_shares}):''}`; }).reverse().join('<br>');
   return `<div class="vrow p2h"><div><span class="tag p2h">P2Hash</span> <b>${esc(r.title||'')}</b> ${r.auto?'<span class="tag ext" title="'+T('Paga cada tramo solo, dentro de tus topes y si el gateway ve el hash')+'">'+T('pago automático')+'</span>':'<span class="tag ext" title="'+T('Cada tramo espera tu clic')+'">'+T('confirmas cada tramo')+'</span>'}
       <div class="muted mono" style="font-size:11.5px">${esc(r.worker||'')} · ${esc(tsrv(r.status_label||r.status))}${r.rental_id?' · '+T('alquiler {id}', {id:esc(r.rental_id.slice(0,10))}):''}</div>
       <div class="vexp"><span>${T('anunciado')} <b>${(r.ths||0).toFixed(2)} TH/s</b> × ${r.hours} h</span><span>${T('{paid}/{max} tramos', {paid:r.paid, max:r.n_max})} · ${T('{sats} de {cap}', {sats:'<b>'+(r.sats||0).toLocaleString()+'</b>', cap:(r.cap||0).toLocaleString()})} ${esc(xbtUnit())}${r.fees_sats?' '+T('(+{fees} comisión)', {fees:r.fees_sats}):''}</span></div>
       ${priceLine(r.price_sats_th_day, ((p2h.listings||[]).find(x=>x.addr===r.listing)||{}).price_sats_th_day, T('Precio del anuncio (tramo de {m} min = {sats} {unit})', {m:Math.round(r.tranche_s/60), sats:(r.tranche_sats||0).toLocaleString(), unit:xbtUnit()}), T('Precio que anuncia ahora el mismo rig'), null, xbtUnit())}
       <div class="addr">→ ${esc(r.address||'')} · ${esc(r.gateway||'')}</div>
-      ${pend?`<div class="p2hpend">${T('Tramo {n} de {max}: {sats} · el vendedor espera {wait}', {n:'<b>'+pend.n+'</b>', max:r.n_max, sats:'<b>'+pend.sats.toLocaleString()+' '+esc(xbtUnit())+'</b>', wait:'<b data-until="'+(pend.at+pend.due_s)+'"></b>'})}
+      ${pend?`<div class="p2hpend">${T('Tramo {n} de {max}: {sats} · el hashmaker espera {wait}', {n:'<b>'+pend.n+'</b>', max:r.n_max, sats:'<b>'+pend.sats.toLocaleString()+' '+esc(xbtUnit())+'</b>', wait:'<b data-until="'+(pend.at+pend.due_s)+'"></b>'})}
         <div class="row" style="margin-top:6px"><button class="small p2hbtn ro-hide" id="p2h-pay" data-n="${pend.n}">${T('Pagar tramo {n}', {n:pend.n})}</button></div></div>`:''}
       ${r.next_due&&!pend?'<div class="muted" style="font-size:12px;margin-top:4px">'+T('próximo cobro hacia las {at}', {at:new Date(r.next_due*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})})+'</div>':''}
       ${(r.refused||[]).length?'<div class="warn" style="font-size:12px">'+esc(tsrv(r.refused[r.refused.length-1].why))+'</div>':''}
@@ -2102,9 +2221,9 @@ async function p2hRent(Lg){
     <p>${T('Gateway:')} <span class="mono">${esc(p2h.gateway)}</span> · ${T('worker propio')} <span class="mono">${esc(p2h.worker_prefix)}…</span></p>
     <p><label style="display:inline-flex;gap:8px;align-items:center"><input type="checkbox" id="p2h-auto" style="width:auto" ${autoOk?'':'disabled'}> ${T('pago automático de los tramos')}</label>
       <span class="muted" style="display:block;font-size:12px">${autoOk?T('Pagará cada tramo solo, dentro de tus topes y si el gateway ve el hash.'):T('Apagado o sin topes: cada tramo te esperará (unos 2 min) y te avisará por Telegram.')}</span></p>
-    <p class="muted">${autoOk?T('Se pide al vendedor; si acepta, el primer tramo se paga por adelantado. Paras cuando quieras; lo pagado no vuelve. Tu riesgo: un tramo.'):T('Se pide al vendedor; si acepta, el primer tramo se paga por adelantado cuando lo confirmes. Paras cuando quieras; lo pagado no vuelve. Tu riesgo: un tramo.')}</p>`)) return;
+    <p class="muted">${autoOk?T('Se pide al hashmaker; si acepta, el primer tramo se paga por adelantado. Paras cuando quieras; lo pagado no vuelve. Tu riesgo: un tramo.'):T('Se pide al hashmaker; si acepta, el primer tramo se paga por adelantado cuando lo confirmes. Paras cuando quieras; lo pagado no vuelve. Tu riesgo: un tramo.')}</p>`)) return;
   const auto=!!($('#p2h-auto')&&$('#p2h-auto').checked);
-  try{ await api('/api/p2hash/rent',{addr:Lg.addr, hours, auto}); toast(T('P2Hash: pedido al vendedor')); refresh(); }catch(e){ toast(e.message,true); }
+  try{ await api('/api/p2hash/rent',{addr:Lg.addr, hours, auto}); toast(T('P2Hash: pedido al hashmaker')); refresh(); }catch(e){ toast(e.message,true); }
 }
 
 // ---------------------------------------------------------------- PyBLØCK (pyblock.py)
@@ -2119,7 +2238,7 @@ function rentTitle(n){ const k=pybLive().length, o=((state&&state.others)||[]).l
 function pybCotejo(mrrTh){
   const t=pyb&&pyb.totals; if(!t||!t.active) return '';
   return `<div class="runway"><span class="tag pyb">PyBLØCK</span> ${t.active>1?T('{n} activos', {n:t.active}):T('1 activo')}: <b style="color:var(--pyb)">${t.th.toFixed(1)} TH/s</b> ${T('contratados')} · ${T('PyBLØCK dice {th}', {th:t.live_ths.toFixed(1)})} · gateway ${(t.delivered_th||t.gateway_th).toFixed(1)} TH/s
-    <div class="muted" style="margin-top:4px">${T('Total alquilado:')} <b style="font-size:14px">${(mrrTh+t.th).toFixed(1)} TH/s</b> (MRR ${mrrTh.toFixed(1)} + PyBLØCK ${t.th.toFixed(1)})</div></div>`;
+    <div class="muted" style="margin-top:4px">${T('Total comprado:')} <b style="font-size:14px">${(mrrTh+t.th).toFixed(1)} TH/s</b> (MRR ${mrrTh.toFixed(1)} + PyBLØCK ${t.th.toFixed(1)})</div></div>`;
 }
 function stepOf(p, q){ return p.steps.find(s=>s.qty===q) || p.steps[0]; }
 function renderPyb(d){

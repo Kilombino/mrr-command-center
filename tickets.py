@@ -328,7 +328,7 @@ def notice_final(h, text, s, now, message_sent, error=None):
     rid = h["rental_id"]
     mrr = (f" · MRR dice {float(h['mrr_average_th']):.2f}" if h.get("mrr_average_th") is not None else "")
     z = zscore(h.get("shares") or 0, h.get("expected_shares"))
-    msg = ("\nPruebas publicadas también en el hilo del alquiler (dueño y soporte)." if message_sent else
+    msg = ("\nPruebas publicadas también en el hilo del alquiler (hashmaker y soporte)." if message_sent else
            ("\nNo se pudo escribir en el hilo del alquiler: " + str(error)[:120]) if error else "")
     return (f"🎫 MRR: el alquiler #{rid} \"{h.get('rig_name') or ''}\" terminó entregando menos de lo pagado\n"
             f"pagado {float(h.get('advertised_th') or 0):.2f} TH/s{mrr} · llegó al DATUM {float(h['delivered_th']):.2f} TH/s"
@@ -340,8 +340,8 @@ def notice_final(h, text, s, now, message_sent, error=None):
 
 def notice_early(r, a, message_sent, error=None):
     rid = r.get("id")
-    what = ("mensaje enviado al dueño en el hilo del alquiler" if message_sent else
-            "no se pudo escribir al dueño: " + str(error or "")[:120])
+    what = ("mensaje enviado al hashmaker en el hilo del alquiler" if message_sent else
+            "no se pudo escribir al hashmaker en el hilo del alquiler: " + str(error or "")[:120])
     return (f"📨 MRR: el alquiler #{rid} \"{r.get('rig_name') or ''}\" va corto "
             f"({a['delivered_th']:.2f} de {float(r.get('advertised_th') or 0):.2f} TH/s, {(a.get('pct') or 0):.0f} %): {what}.\n"
             f"Si al terminar sigue por debajo, el panel te avisará con el texto del ticket. {MRR}/rental/{rid}")
