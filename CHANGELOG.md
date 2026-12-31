@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.0 (31 Dec 2026)
+
+- **How your rented hashrate will go down.** Under "Te queda hashrate alquilado…" in the
+  "Cotejo" card there is a fold, closed by default (the browser remembers if you leave it open),
+  that lists every live rental in the order it ends: rig, end date and time, time left, the TH/s
+  it brings (the advertised figure, the same as "El próximo en terminar") and the rented TH/s
+  you still have right after it ends. Opened, it also draws a projected step chart from now until
+  the last rental ends: each step down is a rental ending (hover or tap it for the rig, the time
+  and what is left), with the hashrate reaching your gateway now as a dashed line. It uses the
+  audit data the panel already has, so it makes no extra MRR API calls. Asked by a user.
+
 ## 1.7.9 (29 Dec 2026)
 
 - **Market table: price first, the rig last.** The columns of the MRR market table (the manual
