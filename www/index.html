@@ -228,11 +228,16 @@ canvas.spark{width:150px;height:34px;display:block}
 .rw-leg i{display:inline-block;width:14px;height:0;border-top:2px solid var(--cyan2);vertical-align:3px;margin-right:6px}
 .rw-leg i.m{border-top:2px dashed var(--accent2)}
 .rw-t{font-size:13px;margin-top:6px}
-.rw-t td{padding:6px 10px}
-.rw-t td.rig{max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.rw-t th{white-space:normal;vertical-align:bottom;padding:6px 5px}
+.rw-t td{padding:5px 5px}
+.rw-t td.mono{font-size:12px}
+.rw-t .num{text-align:right}
+.rw-t small{display:block;font:500 11px var(--ui);color:var(--muted);letter-spacing:0;text-transform:none}
+.rw-t td.rig{max-width:118px;overflow:hidden;text-overflow:ellipsis}
 .rw-t tr.now td{color:var(--muted)}
 .rw-t tr.end td{color:var(--muted)}
 .runway .rw-t b{font:700 13px var(--mono);color:var(--cyan2)}
+.runway .rw-t b.muted{color:var(--muted)}
 .vmid{display:flex;gap:12px;align-items:center}.vmid .vbars{flex:1}
 .star{background:none;border:0;clip-path:none;padding:0 4px;font-size:18px;color:#4f5c7c;cursor:pointer;line-height:1}
 .vface{display:flex;flex-direction:column;align-items:center;gap:2px}.vface .star{font-size:26px}
@@ -1628,15 +1633,15 @@ function runway(rs, measured){
   const last=steps[steps.length-1], next=steps[0], t0=Date.now(), at=h=>rwAt(h, t0);
   const total=steps.reduce((s,x)=>s+x.th,0);
   RW={steps, drops:runwayDrops(steps), total, measured:(measured!=null&&measured>0)?measured:null, t0};
-  const rows=steps.map(x=>`<tr${x.after_th<=0?' class="end"':''}><td class="rig" title="${esc(x.rig)}">${esc(x.rig)}</td><td class="mono">${at(x.left_h)}</td><td class="mono">${fmtLeft(x.left_h)}</td>
-      <td class="mono">−${x.th.toFixed(1)} TH/s</td><td>${x.after_th>0?'<b>'+x.after_th.toFixed(1)+' TH/s</b>':'<span class="muted">'+T('se acaba lo alquilado')+'</span>'}</td></tr>`).join('');
+  const rows=steps.map(x=>`<tr${x.after_th<=0?' class="end"':''}><td class="rig" title="${esc(x.rig)}">${esc(x.rig)}</td><td class="mono">${at(x.left_h)}<small>${T('en {time}', {time:fmtLeft(x.left_h)})}</small></td>
+      <td class="mono num">−${x.th.toFixed(1)}</td><td class="num">${x.after_th>0?'<b>'+x.after_th.toFixed(1)+'</b>':'<b class="muted" title="'+esc(T('se acaba lo alquilado'))+'">0</b>'}</td></tr>`).join('');
   return `<div class="runway">${T('Te queda hashrate alquilado para {time}', {time:'<b>'+fmtLeft(last.left_h)+'</b>'})} <span class="muted">(${T('hasta {when}, cuando acaba {rig}', {when:at(last.left_h), rig:esc(last.rig||'')})})</span>
     <div class="muted" style="margin-top:4px">${T('El próximo en terminar: {rig} en {time}', {rig:'<b style="font-size:14px">'+esc(next.rig||'')+'</b>', time:fmtLeft(next.left_h)})} (−${next.th.toFixed(1)} TH/s)</div>
     <details class="rw-d" id="rw-d"${rwOpen()?' open':''}><summary>${T('Cómo va a ir bajando tu hashrate alquilado')} <span class="muted">(${steps.length===1?T('{n} alquiler', {n:1}):T('{n} alquileres', {n:steps.length})})</span></summary>
       <div class="rw-leg"><span><i></i>${T('alquilado (lo pagado), si no alquilas ni extiendes nada')}</span>${RW.measured!=null?'<span><i class="m"></i>'+T('llega ahora al gateway: {th} TH/s', {th:RW.measured.toFixed(1)})+'</span>':''}</div>
       <div class="rw-wrap"><canvas id="rw-chart" height="200"></canvas><div class="rw-tip" id="rw-tip" hidden></div></div>
-      <div class="scroll"><table class="rw-t"><thead><tr><th>Rig</th><th>${T('Acaba')}</th><th>${T('Le queda')}</th><th>${T('Aporta')}</th><th>${T('Te queda después')}</th></tr></thead><tbody>
-      <tr class="now"><td>${T('Ahora')}</td><td class="mono">${at(0)}</td><td></td><td></td><td><b>${total.toFixed(1)} TH/s</b></td></tr>${rows}</tbody></table></div>
+      <div class="scroll"><table class="rw-t"><thead><tr><th>Rig</th><th>${T('Acaba')}</th><th class="num">${T('Aporta')}<small>TH/s</small></th><th class="num">${T('Te queda después')}<small>TH/s</small></th></tr></thead><tbody>
+      <tr class="now"><td>${T('Ahora')}</td><td class="mono">${at(0)}</td><td></td><td class="num"><b>${total.toFixed(1)}</b></td></tr>${rows}</tbody></table></div>
     </details></div>`;
 }
 // The projected step chart, on a canvas like the panel's other charts. Rig names only reach the
