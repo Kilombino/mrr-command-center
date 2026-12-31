@@ -60,7 +60,7 @@ DEFAULTS = {
     "stale_s": 2700,                        # agents renew their listing every 30 min
     "pay_timeout_s": 90,
 }
-STATE_LABELS = {"requesting": "pidiendo al vendedor", "waiting payment": "esperando el 1er pago",
+STATE_LABELS = {"requesting": "pidiendo al hashmaker", "waiting payment": "esperando el 1er pago",
                 "mining": "minando", "ended": "terminado"}
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -491,7 +491,7 @@ class P2Hash:
         if typ == "rent_accept":
             if reason:
                 return self.refuse(reason[7:])
-            self._event(f"aceptado por el vendedor (alquiler {r['rental_id'][:12]})")
+            self._event(f"aceptado por el hashmaker (alquiler {r['rental_id'][:12]})")
             self._tell(f"🟪 P2Hash: aceptado — {r['title']} · {r['ths']:g} TH/s × {r['hours']:g} h · "
                        f"{r['n_max']} tramos × {r['tranche_sats']:,} sats")
             self._save()
@@ -507,7 +507,7 @@ class P2Hash:
         if typ == "tranche":
             return self.on_tranche(msg)
         if typ == "rent_end":
-            return self.close(str(msg.get("reason") or "terminado por el vendedor")[:80], from_seller=True)
+            return self.close(str(msg.get("reason") or "terminado por el hashmaker")[:80], from_seller=True)
 
     def _check_due(self, r, n, sats, offer):
         """None if the tranche may be paid, else the reason not to."""
@@ -561,7 +561,7 @@ class P2Hash:
         self._save()
         self._event(f"tramo {n}: {sats:,} sats pendientes de tu confirmación")
         self._tell(f"⏳ P2Hash: tramo {n} de {r['n_max']} ({sats:,} sats) espera tu confirmación en el panel "
-                   f"(el vendedor espera ~{r['pending']['due_s']} s)")
+                   f"(el hashmaker espera ~{r['pending']['due_s']} s)")
 
     def confirm(self, n):
         """The owner pressed "Pagar tramo n": the same checks again (fresh measure), then pay."""
@@ -706,14 +706,14 @@ class P2Hash:
             return
         t = self.now()
         if r["status"] == "requesting" and t - r["asked"] > 120:
-            return self.close("el vendedor no contestó en 2 minutos")
+            return self.close("el hashmaker no contestó en 2 minutos")
         if r["status"] == "waiting payment" and not r.get("pending") and t - r["asked"] > 600:
-            return self.stop("el vendedor nunca pidió el primer pago")
+            return self.stop("el hashmaker nunca pidió el primer pago")
         pend = r.get("pending")
         if pend and not r.get("paying") and t - pend["at"] > pend["due_s"] + 60:
-            return self.stop(f"tramo {pend['n']} sin confirmar a tiempo: el vendedor se lleva el rig")
+            return self.stop(f"tramo {pend['n']} sin confirmar a tiempo: el hashmaker se lleva el rig")
         if r.get("started") and t > r["started"] + r["hours"] * 3600 + 3 * r["tranche_s"] + 300:
-            return self.close("el vendedor no cerró el alquiler: cerrado aquí")
+            return self.close("el hashmaker no cerró el alquiler: cerrado aquí")
 
     # -------------------------------------------------------------- settings from the dashboard
     def set_wallet(self, uri, write_config):

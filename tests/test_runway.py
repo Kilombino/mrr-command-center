@@ -87,6 +87,14 @@ class RunwayPage(unittest.TestCase):
         self.assertIn("esc(x.rig)", body)
         self.assertIn("esc(s.rig)", body)
 
+    def test_no_negative_numbers(self):
+        # 1.8.1: the list shows what is left (positive, going down); each machine's share is a
+        # small positive "aporta X TH/s", never "−X"
+        body = PAGE[PAGE.index("function runway(rs, measured)"):PAGE.index("function rwLeave()")]
+        self.assertNotIn("−", body)
+        self.assertNotRegex(body, r"'-'\s*\+|`-\$\{")
+        self.assertIn("T('aporta {th} TH/s'", body)
+
     def test_folded_by_default(self):
         self.assertIn("localStorage.getItem('mrrcc.runway')==='1'", PAGE)
 
