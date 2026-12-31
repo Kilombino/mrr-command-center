@@ -1173,5 +1173,20 @@
  "Sin permiso de alquiler en la clave API, o para los alquileres hechos en la web de MRR: pon en tu perfil de pool de MRR el usuario address.mrr{#rnid}. MRR cambia {#rnid} por el número de cada alquiler, así que cada uno llega con su propio worker sin que el panel tenga que cambiar nada.": "Sem permissão de aluguel na chave API, ou para aluguéis feitos no site do MRR: ponha no seu perfil de pool do MRR o usuário address.mrr{#rnid}. O MRR troca {#rnid} pelo número de cada aluguel, assim cada um chega com o seu próprio worker sem que o painel tenha de mudar nada.",
  "Los de worker compartido no se miden: pon en tu perfil de pool de MRR el usuario {user} y MRR le dará a cada alquiler su número como worker.": "Os de worker compartilhado não são medidos: ponha no seu perfil de pool do MRR o usuário {user} e o MRR dará a cada aluguel o seu número como worker.",
  "no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler; pon el worker en MRR como address.{prefix}{#rnid}": "não foi possível atribuir worker a {n} aluguel(éis): a chave API não tem permissão de aluguel; ponha o worker no MRR como address.{prefix}{#rnid}",
- "Tu clave API es de solo lectura: para medir cada alquiler por separado, pon en MRR el worker como address.{prefix}{#rnid}": "A sua chave API é só de leitura: para medir cada aluguel em separado, ponha o worker no MRR como address.{prefix}{#rnid}"
+ "Tu clave API es de solo lectura: para medir cada alquiler por separado, pon en MRR el worker como address.{prefix}{#rnid}": "A sua chave API é só de leitura: para medir cada aluguel em separado, ponha o worker no MRR como address.{prefix}{#rnid}",
+ "se acaba lo alquilado": "acaba o hashrate alugado",
+ "Cómo va a ir bajando tu hashrate alquilado": "Como vai descer o teu hashrate alugado",
+ "{n} alquiler": "{n} aluguer",
+ "{n} alquileres": "{n} alugueres",
+ "alquilado (lo pagado), si no alquilas ni extiendes nada": "alugado (o que pagaste), se não alugares nem estenderes nada",
+ "llega ahora al gateway: {th} TH/s": "chega agora ao gateway: {th} TH/s",
+ "Acaba": "Acaba",
+ "Le queda": "Falta",
+ "Aporta": "Contribui",
+ "Te queda después": "Fica-te depois",
+ "y {n} más": "e mais {n}",
+ "en {time}": "em {time}",
+ "acaban:": "acabam:",
+ "acaba:": "acaba:",
+ "te quedan {th} TH/s alquilados": "ficam-te {th} TH/s alugados"
 }

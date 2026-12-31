@@ -213,6 +213,26 @@ canvas.spark{width:150px;height:34px;display:block}
 .left.soon b{color:var(--warn);text-shadow:0 0 12px rgba(255,210,63,.5)}
 .runway{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:14px}
 .runway b{font:700 18px var(--display);color:var(--cyan2)}
+/* 1.8.0: the rentals in the order they end, and the projected rented hashrate */
+.big3>.runway{min-width:0;max-width:100%}
+.rw-d{margin-top:10px;min-width:0}
+.rw-d .scroll{max-width:100%}
+.rw-d>summary{color:var(--cyan2)}
+.rw-d>summary .muted{text-transform:none;letter-spacing:.3px}
+.rw-wrap{position:relative;margin-top:10px}
+#rw-chart{display:block;width:100%;height:200px;touch-action:pan-y}
+.rw-tip{position:absolute;z-index:3;pointer-events:none;max-width:280px;padding:7px 10px;background:var(--panel2);border:1px solid var(--line2);border-left:3px solid var(--cyan);
+  box-shadow:0 6px 24px #000a;font-size:12.5px;line-height:1.35;white-space:normal}
+.rw-tip b{font:600 13px var(--ui);color:var(--text)}
+.rw-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted);margin:6px 0 4px}
+.rw-leg i{display:inline-block;width:14px;height:0;border-top:2px solid var(--cyan2);vertical-align:3px;margin-right:6px}
+.rw-leg i.m{border-top:2px dashed var(--accent2)}
+.rw-t{font-size:13px;margin-top:6px}
+.rw-t td{padding:6px 10px}
+.rw-t td.rig{max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.rw-t tr.now td{color:var(--muted)}
+.rw-t tr.end td{color:var(--muted)}
+.runway .rw-t b{font:700 13px var(--mono);color:var(--cyan2)}
 .vmid{display:flex;gap:12px;align-items:center}.vmid .vbars{flex:1}
 .star{background:none;border:0;clip-path:none;padding:0 4px;font-size:18px;color:#4f5c7c;cursor:pointer;line-height:1}
 .vface{display:flex;flex-direction:column;align-items:center;gap:2px}.vface .star{font-size:26px}
@@ -312,7 +332,7 @@ body.nobot .bot-ui{display:none!important}
 .verd.ok,.verd.over{color:var(--ok);border-color:rgba(60,245,154,.6);background:rgba(60,245,154,.07)}
 .verd.short,.verd.nothing{color:var(--bad);border-color:rgba(255,59,92,.7);background:rgba(255,59,92,.08)}
 .verd.starting,.verd.waiting,.verd.shared,.verd.none{color:var(--warn);border-color:rgba(255,210,63,.5);background:rgba(255,210,63,.06)}
-.big3{display:grid;gap:12px}
+.big3{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 .big3 .n{font:700 26px var(--display);letter-spacing:1px}
 @media(max-width:700px){.vrow{grid-template-columns:1fr}}
 /* ---------- price alerts by Nostr DM (1.5.0) ---------- */
@@ -1579,14 +1599,101 @@ function mrrPrice(x){
     T('Precio actual del rig en MRR por TH/día + {fee} % de comisión de MRR (lo mismo que cobra Extender). Se consulta cada 10 min.', {fee}),
     r.extensions===false?T('el dueño no deja'):(room!=null&&room<1)?T('ya en el máximo'):'');
 }
-// How long until no rental is left, and when the hashrate starts to drop.
-function runway(rs){
-  const live=rs.filter(x=>(x.left_h||0)>0); if(!live.length) return '';
-  const last=live.reduce((a,b)=>b.left_h>a.left_h?b:a), next=live.reduce((a,b)=>b.left_h<a.left_h?b:a);
-  const at=h=>new Date(Date.now()+h*3600e3).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-  return `<div class="runway">${T('Te queda hashrate alquilado para {time}', {time:'<b>'+fmtLeft(last.left_h)+'</b>'})} <span class="muted">(${T('hasta {when}, cuando acaba {rig}', {when:at(last.left_h), rig:esc(last.rig_name||'')})})</span>
-    <div class="muted" style="margin-top:4px">${T('El próximo en terminar: {rig} en {time}', {rig:'<b style="font-size:14px">'+esc(next.rig_name||'')+'</b>', time:fmtLeft(next.left_h)})} (−${next.advertised_th.toFixed(1)} TH/s)</div></div>`;
+// 1.8.0: the live rentals in the order they end, each with the TH/s it brings (the advertised
+// figure, as in "El próximo en terminar") and the rented TH/s still left right after it ends.
+// Rentals ending at the same time keep their own rows; ties go by rental id so the order holds.
+// <runway-steps>
+function runwaySteps(rs){
+  const live=(rs||[]).filter(x=>(+x.left_h||0)>0).map(x=>({id:x.id, rig:String(x.rig_name||''), left_h:+x.left_h, th:Math.max(0,+x.advertised_th||0)}))
+    .sort((a,b)=>a.left_h-b.left_h || String(a.id).localeCompare(String(b.id), undefined, {numeric:true}));
+  let rest=0;
+  for(let i=live.length-1;i>=0;i--){ live[i].after_th=rest; rest+=live[i].th; }   // summed from the end: no drift, exactly 0 after the last
+  return live;
 }
+// The same steps grouped by end time (within a minute): one drop on the chart per moment.
+function runwayDrops(steps){
+  const out=[];
+  steps.forEach(s=>{ const g=out[out.length-1];
+    if(g && s.left_h-g.left_h<1/60){ g.rentals.push(s); g.th+=s.th; g.after_th=s.after_th; }
+    else out.push({left_h:s.left_h, th:s.th, after_th:s.after_th, rentals:[s]}); });
+  return out;
+}
+// </runway-steps>
+function rwAt(h, t0){ return new Date((t0||Date.now())+h*3600e3).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); }
+let RW=null;
+function rwOpen(){ try{ return localStorage.getItem('mrrcc.runway')==='1'; }catch(e){ return false; } }
+// How long until no rental is left, and when the hashrate starts to drop.
+function runway(rs, measured){
+  const steps=runwaySteps(rs); if(!steps.length){ RW=null; return ''; }
+  const last=steps[steps.length-1], next=steps[0], t0=Date.now(), at=h=>rwAt(h, t0);
+  const total=steps.reduce((s,x)=>s+x.th,0);
+  RW={steps, drops:runwayDrops(steps), total, measured:(measured!=null&&measured>0)?measured:null, t0};
+  const rows=steps.map(x=>`<tr${x.after_th<=0?' class="end"':''}><td class="rig" title="${esc(x.rig)}">${esc(x.rig)}</td><td class="mono">${at(x.left_h)}</td><td class="mono">${fmtLeft(x.left_h)}</td>
+      <td class="mono">−${x.th.toFixed(1)} TH/s</td><td>${x.after_th>0?'<b>'+x.after_th.toFixed(1)+' TH/s</b>':'<span class="muted">'+T('se acaba lo alquilado')+'</span>'}</td></tr>`).join('');
+  return `<div class="runway">${T('Te queda hashrate alquilado para {time}', {time:'<b>'+fmtLeft(last.left_h)+'</b>'})} <span class="muted">(${T('hasta {when}, cuando acaba {rig}', {when:at(last.left_h), rig:esc(last.rig||'')})})</span>
+    <div class="muted" style="margin-top:4px">${T('El próximo en terminar: {rig} en {time}', {rig:'<b style="font-size:14px">'+esc(next.rig||'')+'</b>', time:fmtLeft(next.left_h)})} (−${next.th.toFixed(1)} TH/s)</div>
+    <details class="rw-d" id="rw-d"${rwOpen()?' open':''}><summary>${T('Cómo va a ir bajando tu hashrate alquilado')} <span class="muted">(${steps.length===1?T('{n} alquiler', {n:1}):T('{n} alquileres', {n:steps.length})})</span></summary>
+      <div class="rw-leg"><span><i></i>${T('alquilado (lo pagado), si no alquilas ni extiendes nada')}</span>${RW.measured!=null?'<span><i class="m"></i>'+T('llega ahora al gateway: {th} TH/s', {th:RW.measured.toFixed(1)})+'</span>':''}</div>
+      <div class="rw-wrap"><canvas id="rw-chart" height="200"></canvas><div class="rw-tip" id="rw-tip" hidden></div></div>
+      <div class="scroll"><table class="rw-t"><thead><tr><th>Rig</th><th>${T('Acaba')}</th><th>${T('Le queda')}</th><th>${T('Aporta')}</th><th>${T('Te queda después')}</th></tr></thead><tbody>
+      <tr class="now"><td>${T('Ahora')}</td><td class="mono">${at(0)}</td><td></td><td></td><td><b>${total.toFixed(1)} TH/s</b></td></tr>${rows}</tbody></table></div>
+    </details></div>`;
+}
+// The projected step chart, on a canvas like the panel's other charts. Rig names only reach the
+// canvas as text and the tooltip through esc().
+function drawRunway(){
+  const cv=$('#rw-chart'), d=$('#rw-d'); if(!cv || !RW || !d || !d.open) return;
+  const dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=200; if(!W) return;
+  cv.width=W*dpr; cv.height=H*dpr; const ctx=cv.getContext('2d'); ctx.scale(dpr,dpr); ctx.clearRect(0,0,W,H);
+  const {drops,total,measured}=RW, span=drops[drops.length-1].left_h;
+  const max=Math.max(total, measured||0, 0.1)*1.12, pad={l:52,r:14,t:14,b:26};
+  const x=h=>pad.l+h/(span||1)*(W-pad.l-pad.r), y=v=>H-pad.b-(v/max)*(H-pad.t-pad.b);
+  ctx.strokeStyle='rgba(25,215,255,.12)'; ctx.fillStyle='#7f8db0'; ctx.font='11px "JetBrains Mono",monospace'; ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){ const v=max*i/4, yy=y(v); ctx.beginPath(); ctx.moveTo(pad.l,yy); ctx.lineTo(W-pad.r,yy); ctx.stroke(); ctx.fillText((max<8?v.toFixed(1):v.toFixed(0))+'T',4,yy+4); }
+  const long=span>36, lab=h=>{ const dt=new Date(RW.t0+h*3600e3), hm=dt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    return long?dt.toLocaleDateString([], {weekday:'short',day:'numeric'})+' '+hm:hm; };
+  const lw=Math.max(...[0,.5,1].map(f=>ctx.measureText(lab(span*f)).width));      // as many labels as fit without touching (the end ones are pushed inwards)
+  const ticks=Math.max(1,Math.min(7,Math.floor((W-pad.l-pad.r)/(lw*1.5+18))));
+  for(let k=0;k<=ticks;k++){ const h=span*k/ticks, xx=x(h), l=lab(h);
+    ctx.strokeStyle='rgba(25,215,255,.07)'; ctx.beginPath(); ctx.moveTo(xx,pad.t); ctx.lineTo(xx,H-pad.b); ctx.stroke();
+    const tw=ctx.measureText(l).width; ctx.fillText(l, Math.max(pad.l-6, Math.min(xx-tw/2, W-pad.r-tw)), H-7); }
+  // the steps: flat while nothing ends, straight down when a rental ends
+  const path=[[0,total]]; let cur=total;
+  drops.forEach(g=>{ path.push([g.left_h,cur]); cur=g.after_th; path.push([g.left_h,cur]); });
+  const grad=ctx.createLinearGradient(0,pad.t,0,H-pad.b); grad.addColorStop(0,'rgba(25,215,255,.42)'); grad.addColorStop(.7,'rgba(25,215,255,.10)'); grad.addColorStop(1,'rgba(25,215,255,0)');
+  ctx.beginPath(); ctx.moveTo(x(0),y(0)); path.forEach(([h,v])=>ctx.lineTo(x(h),y(v))); ctx.lineTo(x(span),y(0)); ctx.closePath(); ctx.fillStyle=grad; ctx.fill();
+  ctx.save(); ctx.shadowColor='rgba(25,215,255,.9)'; ctx.shadowBlur=8; ctx.beginPath(); path.forEach(([h,v],i)=>i?ctx.lineTo(x(h),y(v)):ctx.moveTo(x(h),y(v)));
+  ctx.strokeStyle='#7eeaff'; ctx.lineWidth=2; ctx.stroke(); ctx.restore();
+  drops.forEach(g=>{ ctx.beginPath(); ctx.arc(x(g.left_h),y(g.after_th),2.8,0,Math.PI*2); ctx.fillStyle=RW.hover===g?'#fff':'#19d7ff'; ctx.fill(); });
+  if(measured!=null){ ctx.setLineDash([6,5]); ctx.strokeStyle='rgba(255,179,71,.85)'; ctx.lineWidth=1.4; ctx.beginPath(); ctx.moveTo(pad.l,y(measured)); ctx.lineTo(W-pad.r,y(measured)); ctx.stroke(); ctx.setLineDash([]); }
+  if(RW.hover){ const xx=x(RW.hover.left_h); ctx.strokeStyle='rgba(255,255,255,.35)'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(xx,pad.t); ctx.lineTo(xx,H-pad.b); ctx.stroke(); }
+  RW.geom={x, pad, W, span};
+}
+// Tooltip: the drop nearest to the pointer (rig, when, TH/s it takes and what is left).
+function rwHover(ev){
+  const cv=$('#rw-chart'), tip=$('#rw-tip'); if(!cv||!tip||!RW||!RW.geom) return;
+  const r=cv.getBoundingClientRect(), px=ev.clientX-r.left, {x}=RW.geom;
+  let best=null, bd=1e9; RW.drops.forEach(g=>{ const dd=Math.abs(x(g.left_h)-px); if(dd<bd){ bd=dd; best=g; } });
+  if(!best || bd>40){ rwLeave(); return; }
+  if(RW.hover!==best){ RW.hover=best; drawRunway(); }
+  const names=best.rentals.slice(0,6).map(s=>'<b>'+esc(s.rig)+'</b> <span class="muted">−'+s.th.toFixed(1)+' TH/s</span>').join('<br>')
+    +(best.rentals.length>6?'<br><span class="muted">'+T('y {n} más', {n:best.rentals.length-6})+'</span>':'');
+  tip.innerHTML=`<div class="muted mono" style="font-size:11.5px">${rwAt(best.left_h, RW.t0)} · ${T('en {time}', {time:fmtLeft(best.left_h)})}</div>`
+    +`<div>${best.rentals.length>1?T('acaban:'):T('acaba:')}</div>${names}`
+    +`<div style="margin-top:4px">${best.after_th>0?T('te quedan {th} TH/s alquilados', {th:'<b>'+best.after_th.toFixed(1)+'</b>'}):T('se acaba lo alquilado')}</div>`;
+  tip.hidden=false;
+  const tw=tip.offsetWidth, cx=x(best.left_h);
+  tip.style.left=Math.max(0, Math.min(cx+12, r.width-tw))+'px'; tip.style.top='8px';
+  if(cx+12+tw>r.width && cx-12-tw>=0) tip.style.left=(cx-12-tw)+'px';
+}
+function rwLeave(){ const tip=$('#rw-tip'); if(tip) tip.hidden=true; if(RW && RW.hover){ RW.hover=null; drawRunway(); } }
+function rwWire(){
+  const d=$('#rw-d'), cv=$('#rw-chart'); if(!d) return;
+  d.ontoggle=()=>{ try{ localStorage.setItem('mrrcc.runway', d.open?'1':'0'); }catch(e){} if(d.open) drawRunway(); };
+  if(cv){ cv.onpointermove=rwHover; cv.onpointerdown=rwHover; cv.onpointerleave=rwLeave; }
+  drawRunway();
+}
+window.addEventListener('resize', ()=>drawRunway());
 function auditRs(){ const k=viewKey(), rs=(audit&&audit.rentals)||[]; return k==='all'?rs.slice():rs.filter(x=>x.gw===k); }
 function renderAudit(){
   document.body.classList.toggle('noaudit', !audit || !audit.enabled);
@@ -1609,7 +1716,8 @@ function renderAudit(){
        ${audit.sync&&audit.sync.error?'<div class="bad" style="margin-top:6px">MRR: '+monoVars(esc(tsrv(audit.sync.error)))+'</div>':''}
        ${shared&&audit.sync&&audit.sync.hint?'<div class="muted" style="margin-top:6px;font-size:12.5px">'+monoVars(esc(tsrv(audit.sync.hint)))+'</div>'
         :shared?'<div class="muted" style="margin-top:6px;font-size:12px">'+T('Los de worker compartido no se miden: pon en tu perfil de pool de MRR el usuario {user} y MRR le dará a cada alquiler su número como worker.', {user:'<span class="mono">address.mrr{#rnid}</span>'})+'</div>':''}</div>
-     ${runway(rs)}${pybCotejo(c)}</div>`;
+     ${runway(rs, ev.length?d:null)}${pybCotejo(c)}</div>`;
+  rwWire();
   const mx2=Math.max(1,...rs.map(x=>Math.max(x.advertised_th,x.mrr_average_th||0,x.analysis?x.analysis.delivered_th:0)));
   const b2=(cls,lab,v,ex)=>`<div class="vb ${cls}"><span>${lab}</span><div class="tr"><i style="width:${((v||0)/mx2*100).toFixed(1)}%"></i></div><b>${v==null?'–':v.toFixed(2)}${ex||''}</b></div>`;
   rs.sort((p,q)=>q.advertised_th-p.advertised_th);

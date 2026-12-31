@@ -1173,5 +1173,20 @@
  "Sin permiso de alquiler en la clave API, o para los alquileres hechos en la web de MRR: pon en tu perfil de pool de MRR el usuario address.mrr{#rnid}. MRR cambia {#rnid} por el número de cada alquiler, así que cada uno llega con su propio worker sin que el panel tenga que cambiar nada.": "Senza permesso di noleggio sulla chiave API, o per i noleggi fatti sul sito di MRR: metti nel tuo profilo pool di MRR l'utente address.mrr{#rnid}. MRR sostituisce {#rnid} con il numero di ogni noleggio, così ognuno arriva con il proprio worker senza che il pannello debba cambiare nulla.",
  "Los de worker compartido no se miden: pon en tu perfil de pool de MRR el usuario {user} y MRR le dará a cada alquiler su número como worker.": "Quelli con worker condiviso non vengono misurati: metti nel tuo profilo pool di MRR l'utente {user} e MRR darà a ogni noleggio il suo numero come worker.",
  "no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler; pon el worker en MRR como address.{prefix}{#rnid}": "impossibile assegnare il worker a {n} noleggio/i: la chiave API non ha il permesso di noleggio; metti il worker in MRR come address.{prefix}{#rnid}",
- "Tu clave API es de solo lectura: para medir cada alquiler por separado, pon en MRR el worker como address.{prefix}{#rnid}": "La tua chiave API è di sola lettura: per misurare ogni noleggio separatamente, metti il worker in MRR come address.{prefix}{#rnid}"
+ "Tu clave API es de solo lectura: para medir cada alquiler por separado, pon en MRR el worker como address.{prefix}{#rnid}": "La tua chiave API è di sola lettura: per misurare ogni noleggio separatamente, metti il worker in MRR come address.{prefix}{#rnid}",
+ "se acaba lo alquilado": "finisce l'hashrate noleggiato",
+ "Cómo va a ir bajando tu hashrate alquilado": "Come scenderà il tuo hashrate noleggiato",
+ "{n} alquiler": "{n} noleggio",
+ "{n} alquileres": "{n} noleggi",
+ "alquilado (lo pagado), si no alquilas ni extiendes nada": "noleggiato (quello che hai pagato), se non noleggi né estendi nulla",
+ "llega ahora al gateway: {th} TH/s": "arriva ora al gateway: {th} TH/s",
+ "Acaba": "Finisce",
+ "Le queda": "Manca",
+ "Aporta": "Apporta",
+ "Te queda después": "Ti resta dopo",
+ "y {n} más": "e altri {n}",
+ "en {time}": "tra {time}",
+ "acaban:": "finiscono:",
+ "acaba:": "finisce:",
+ "te quedan {th} TH/s alquilados": "ti restano {th} TH/s noleggiati"
 }

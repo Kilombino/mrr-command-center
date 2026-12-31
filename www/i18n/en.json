@@ -1173,5 +1173,20 @@
  "Sin permiso de alquiler en la clave API, o para los alquileres hechos en la web de MRR: pon en tu perfil de pool de MRR el usuario address.mrr{#rnid}. MRR cambia {#rnid} por el número de cada alquiler, así que cada uno llega con su propio worker sin que el panel tenga que cambiar nada.": "Without rent permission on the API key, or for rentals made on MRR's site: set the user of your MRR pool profile to address.mrr{#rnid}. MRR replaces {#rnid} with each rental's number, so every rental arrives with its own worker without the panel having to change anything.",
  "Los de worker compartido no se miden: pon en tu perfil de pool de MRR el usuario {user} y MRR le dará a cada alquiler su número como worker.": "Rentals on a shared worker are not measured: set the user of your MRR pool profile to {user} and MRR will give each rental its number as worker.",
  "no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler; pon el worker en MRR como address.{prefix}{#rnid}": "could not assign a worker to {n} rental(s): the API key has no rent permission; set the worker in MRR as address.{prefix}{#rnid}",
- "Tu clave API es de solo lectura: para medir cada alquiler por separado, pon en MRR el worker como address.{prefix}{#rnid}": "Your API key is read-only: to measure each rental on its own, set the worker in MRR as address.{prefix}{#rnid}"
+ "Tu clave API es de solo lectura: para medir cada alquiler por separado, pon en MRR el worker como address.{prefix}{#rnid}": "Your API key is read-only: to measure each rental on its own, set the worker in MRR as address.{prefix}{#rnid}",
+ "se acaba lo alquilado": "your rented hashrate runs out",
+ "Cómo va a ir bajando tu hashrate alquilado": "How your rented hashrate will go down",
+ "{n} alquiler": "{n} rental",
+ "{n} alquileres": "{n} rentals",
+ "alquilado (lo pagado), si no alquilas ni extiendes nada": "rented (what you paid for), if you rent or extend nothing",
+ "llega ahora al gateway: {th} TH/s": "reaching the gateway now: {th} TH/s",
+ "Acaba": "Ends",
+ "Le queda": "Time left",
+ "Aporta": "Brings",
+ "Te queda después": "Left for you after",
+ "y {n} más": "and {n} more",
+ "en {time}": "in {time}",
+ "acaban:": "ending:",
+ "acaba:": "ending:",
+ "te quedan {th} TH/s alquilados": "you have {th} TH/s rented left"
 }

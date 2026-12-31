@@ -1173,5 +1173,20 @@
  "Sin permiso de alquiler en la clave API, o para los alquileres hechos en la web de MRR: pon en tu perfil de pool de MRR el usuario address.mrr{#rnid}. MRR cambia {#rnid} por el número de cada alquiler, así que cada uno llega con su propio worker sin que el panel tenga que cambiar nada.": "Ohne Miet-Berechtigung des API-Schlüssels oder für Mieten auf der MRR-Website: Trage in deinem MRR-Pool-Profil den Benutzer address.mrr{#rnid} ein. MRR ersetzt {#rnid} durch die Nummer jeder Miete, so kommt jede mit ihrem eigenen Worker an, ohne dass das Panel etwas ändern muss.",
  "Los de worker compartido no se miden: pon en tu perfil de pool de MRR el usuario {user} y MRR le dará a cada alquiler su número como worker.": "Mieten mit geteiltem Worker werden nicht gemessen: Trage in deinem MRR-Pool-Profil den Benutzer {user} ein, dann gibt MRR jeder Miete ihre Nummer als Worker.",
  "no se pudo asignar worker a {n} alquiler(es): la clave API no tiene permiso de alquiler; pon el worker en MRR como address.{prefix}{#rnid}": "Worker konnte {n} Miete(n) nicht zugewiesen werden: Der API-Schlüssel hat keine Miet-Berechtigung; trage den Worker in MRR als address.{prefix}{#rnid} ein",
- "Tu clave API es de solo lectura: para medir cada alquiler por separado, pon en MRR el worker como address.{prefix}{#rnid}": "Dein API-Schlüssel ist nur lesend: Um jede Miete einzeln zu messen, trage den Worker in MRR als address.{prefix}{#rnid} ein"
+ "Tu clave API es de solo lectura: para medir cada alquiler por separado, pon en MRR el worker como address.{prefix}{#rnid}": "Dein API-Schlüssel ist nur lesend: Um jede Miete einzeln zu messen, trage den Worker in MRR als address.{prefix}{#rnid} ein",
+ "se acaba lo alquilado": "die gemietete Hashrate ist aufgebraucht",
+ "Cómo va a ir bajando tu hashrate alquilado": "Wie deine gemietete Hashrate sinken wird",
+ "{n} alquiler": "{n} Miete",
+ "{n} alquileres": "{n} Mieten",
+ "alquilado (lo pagado), si no alquilas ni extiendes nada": "gemietet (was du bezahlt hast), wenn du nichts mietest oder verlängerst",
+ "llega ahora al gateway: {th} TH/s": "kommt jetzt am Gateway an: {th} TH/s",
+ "Acaba": "Endet",
+ "Le queda": "Restzeit",
+ "Aporta": "Bringt",
+ "Te queda después": "Dir bleibt danach",
+ "y {n} más": "und {n} weitere",
+ "en {time}": "in {time}",
+ "acaban:": "enden:",
+ "acaba:": "endet:",
+ "te quedan {th} TH/s alquilados": "dir bleiben {th} TH/s gemietet"
 }
