@@ -52,7 +52,7 @@ addresses, IPs, rental numbers and balances masked.
 |---|---|
 | ![P2Hash rental](docs/img/p2hash-rental.jpg) | ![Detected](docs/img/detected.jpg) |
 
-<sub>The P2Hash pictures show sample data (no P2Hash seller was listed when they were taken).</sub>
+<sub>The P2Hash pictures show sample data (no P2Hash hashmaker was listed when they were taken).</sub>
 
 <p align="center"><img src="docs/img/ticket.jpg" width="540" alt="Ticket text"> <img src="docs/img/login.jpg" width="420" alt="Login"></p>
 
@@ -161,7 +161,7 @@ are configurable (`coin_label`, `unit_label`), and `alt_price` can add the same 
 second unit: a JSON URL and the path of the value saying how much of that unit one MRR coin
 buys (`invert` for the reverse). Each market rig shows a sparkline of its last 24 h of
 hashrate from MRR (`/rig/<id>/graph`, cached 10 min) against what it advertises, and its
-region with a flag. Extend is greyed out when the rig's owner does not allow extensions or
+region with a flag. Extend is greyed out when the hashmaker does not allow extensions or
 the rental is already at the rig's maximum length; pressing it shows MRR's price for the
 extension and waits for a confirmation.
 
@@ -209,7 +209,7 @@ end and the list price from `/rigs`, measured by address.
 ### P2Hash: renting per tranche over Nostr
 
 [P2Hash](https://b.pyblock.xyz:8443/p2hash.php) is PyBLØCK's peer-to-peer hashrate market:
-sellers run the [PyBLØCK Hashrate Agent](https://gitlab.com/astrolexis-group1/pyblock-hashrate-agent)
+hashmakers run the [PyBLØCK Hashrate Agent](https://gitlab.com/astrolexis-group1/pyblock-hashrate-agent)
 next to the rig. The panel is a buyer that speaks the agent's protocol (`pyblock-hashrate/0`):
 
 1. listings are signed Nostr events (NIP-99, kind 30402) read from `p2hash.relays`; only
@@ -217,24 +217,24 @@ next to the rig. The panel is a buyer that speaks the agent's protocol (`pyblock
    of at least 60 s are shown (pink box in the market card), with the price against MRR's;
 2. **Alquilar** (hours, confirmation) sends an encrypted request (NIP-17 gift wrap, its own
    buyer key in `p2hash.json`) naming your public gateway and a worker of its own,
-   `<address>.p2h<6 hex>`; the seller checks the gateway and accepts;
-3. the seller asks for each tranche in advance (`due`); the panel pays the listing's offer
+   `<address>.p2h<6 hex>`; the hashmaker checks the gateway and accepts;
+3. the hashmaker asks for each tranche in advance (`due`); the panel pays the listing's offer
    over the paying wallet connection (NWC `pay_offer`, or `pay` for wallets that use it)
-   and sends the preimage; the seller checks it in its wallet and sends the hash;
+   and sends the preimage; the hashmaker checks it in its wallet and sends the hash;
 4. the rental shows in the rentals card: the same face, verdict and bars as MRR's (gateway
    measured by shares on its worker), the tranches paid with what the gateway saw in each
-   and what the seller reported, time left, next payment and a **Parar** button (tells the
-   seller, pays nothing more). Finished rentals go to the history.
+   and what the hashmaker reported, time left, next payment and a **Parar** button (tells the
+   hashmaker, pays nothing more). Finished rentals go to the history.
 
 **Payments.** Nothing is paid unless you ask for it:
 
-- by default every tranche waits for your click (**Pagar tramo N**) within the seller's
+- by default every tranche waits for your click (**Pagar tramo N**) within the hashmaker's
   grace period (a couple of minutes, counted down), and Kilobot tells you one is due; if
-  nobody pays, the seller sends the rig home;
+  nobody pays, the hashmaker sends the rig home;
 - paying tranches by themselves needs three things: the **pago automático** switch on, both
   **caps** set (sats per rental and per 24 h; 0 = off, the default) and the box ticked when
   renting. Switching it off during a rental makes the next tranche wait for you;
-- in both modes a tranche is paid only if it comes from the seller of the running rental,
+- in both modes a tranche is paid only if it comes from the hashmaker of the running rental,
   is the next in order and was never paid, is for the listing's offer, asks no more than
   the listing price (+1 %), stays within the hours bought and the caps, and, from the
   second one on, the gateway measured at least `p2hash.min_pct` (50 %) of the advertised
@@ -246,8 +246,8 @@ next to the rig. The panel is a buyer that speaks the agent's protocol (`pyblock
   and refuses a rental it could not finish paying. Paste its `nostr+walletconnect://` URI
   in the box: it is written to `config.json` (600) and never shown again.
 
-A panel restart closes a running rental and tells the seller (it is not resumed).
-**Probar gateway** makes the seller's own check (stratum subscribe + authorize on your
+A panel restart closes a running rental and tells the hashmaker (it is not resumed).
+**Probar gateway** makes the hashmaker's own check (stratum subscribe + authorize on your
 public host). Notices (accepted, tranche due, first payment, end) go to the Telegram chat.
 
 ### Tickets for rentals that underdeliver
@@ -257,8 +257,8 @@ MRR's API v2 has **no endpoint to open a support ticket, a dispute or a refund r
 Tickets are opened on MRR's site, from the rental's page or the ticket centre, and MRR's
 [refund policy](https://www.miningrigrentals.com/helpcenter/For-Renters/35) reviews partial
 delivery once the rental has ended, within 12 hours of the end; during a rental it asks
-renters to contact the rig owner first. What the API does have is the rental's message
-thread (`PUT /rental/<id>/message`), which the owner and MRR support read.
+hashtakers (its "renters") to contact the hashmaker first. What the API does have is the rental's message
+thread (`PUT /rental/<id>/message`), which the hashmaker and MRR support read.
 
 So the dashboard does this:
 
@@ -279,9 +279,9 @@ So the dashboard does this:
   refunded (the rental's `was_refunded`, or a `Credit/Refund` for it in
   `/account/transactions`). Then, once per rental, the evidence is stored in `audit.db`
   (table `tickets`) and Kilobot sends the ticket text with the time left to claim. A
-  second box, **"publicar las pruebas al dueño"** (off), also posts it on the rental's
+  second box, **"publicar las pruebas al hashmaker"** (off), also posts it on the rental's
   message thread.
-- **"avisar antes al dueño a medio alquiler"** (off): MRR asks renters to contact the owner
+- **"avisar antes al hashmaker a medio alquiler"** (off): MRR asks hashtakers (its "renters") to contact the hashmaker
   first, so a running rental that is clearly short (past `min_fraction`, rig online, below
   `early_max_pct` 95 %, 3 sigmas) gets one polite message on its thread with the figures.
   From 1.7.3 it waits for half the rental by default (was a quarter); that point and the "short"
@@ -544,7 +544,7 @@ Keys marked *market* decide which rigs the market card lists (and the upstream b
 | `p2hash.enabled` | true | show P2Hash listings and allow renting |
 | `p2hash.relays` | PyBLØCK's, relay.kilombino.com, nos.lol | Nostr relays for listings and messages |
 | `p2hash.nwc` | `""` | the paying wallet connection (set from the dashboard; never shown) |
-| `p2hash.gateway.host/port` | `pyblock.gateway` | public stratum the seller's rig mines to |
+| `p2hash.gateway.host/port` | `pyblock.gateway` | public stratum the hashmaker's rig mines to |
 | `p2hash.caps.rental_sats` / `day_sats` | 0 / 0 | caps (0 = off; automatic payment needs both; the dashboard's values win) |
 | `p2hash.min_pct` | 0.5 | least share of the advertised hash, since the last payment, that keeps paying |
 | `p2hash.worker_prefix` | `p2h` | worker = prefix + 6 random hex per rental |
@@ -568,7 +568,7 @@ Keys marked *market* decide which rigs the market card lists (and the upstream b
 | `audit.tickets.sigma` | `audit.sigma` (3) | standard deviations of shortfall needed after the end |
 | `audit.tickets.min_expected_shares` | 200 | shares the paid hashrate should have brought in, to judge at all |
 | `audit.tickets.after_end_h` / `window_h` | 8.5 / 12 | when to look after the end / MRR's claim window |
-| `audit.tickets.min_fraction` / `min_observed_h` / `early_max_pct` | 0.5 / 1 / 95 | the early warning to the owner (the first and the last can also be set from the panel, which wins) |
+| `audit.tickets.min_fraction` / `min_observed_h` / `early_max_pct` | 0.5 / 1 / 95 | the early warning to the hashmaker (the first and the last can also be set from the panel, which wins) |
 | `own_workers` / `own_user_agents` | `[]` | your own miners, never shown as rentals |
 | `other_sources` | p2phash, TideHash, RouteHash | `[{"name": …, "match": [substrings]}]` for detected rentals |
 
