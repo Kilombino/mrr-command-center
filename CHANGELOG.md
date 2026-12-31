@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.8.1 (31 Dec 2026)
+
+- **"Bought hashrate" and "hashmakers".** The panel now says what you get on MRR is bought
+  hashrate (*hashrate comprado*): only the machines are rented. The people who rent out the
+  rigs (MRR owners, PyBLØCK and P2Hash sellers) are *hashmakers* (the buyer is the hashtaker; the
+  panel speaks to you directly, so it needs no word for you). Every page text, server message and
+  Telegram notice, in all six languages; hashmaker is kept untranslated. Asked by a user.
+- **The runway list counts down.** Its main column is now what you have left after each machine
+  ends, positive and going down from "Ahora" to 0 like the chart; the rig and its end are stacked
+  on the left with what it brings as a small "aporta X TH/s". No negative numbers anywhere in the
+  box, and it fits a phone without scrolling sideways.
+
 ## 1.8.0 (31 Dec 2026)
 
 - **How your rented hashrate will go down.** Under "Te queda hashrate alquilado…" in the
