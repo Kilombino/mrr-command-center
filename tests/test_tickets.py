@@ -100,8 +100,10 @@ class FinalTests(unittest.TestCase):
         self.assertFalse(self.ok(shares=9950, pct=99.5, delivered_th=9.95))
         # 97 % of 10 000 is 3 sigma exactly: not beyond it
         self.assertFalse(self.ok(shares=9700, pct=97.0))
-        # 96.9 % is beyond 3 sigma: flagged although it is above 95 %
-        self.assertTrue(self.ok(shares=9690, pct=96.9))
+        # 96.9 % is beyond 3 sigma but above 95 %: the face is neutral, so (1.8.2) no notice either
+        self.assertFalse(self.ok(shares=9690, pct=96.9))
+        # 94 % beyond 3 sigma: sad face, notice
+        self.assertTrue(self.ok(shares=9400, pct=94.0))
 
     def test_max_pct(self):
         s = dict(S, max_pct=95.0)

@@ -84,9 +84,11 @@ rental, complete 10-minute buckets, with the paid total as a dashed line) and
 **N alquileres** (expected vs received, the address it mines to, the three bars, a face
 and the verdict, a link to the rental on MRR and its extend control).
 
-The face is happy when the gateway receives more than both what was paid and what MRR
-reports, straight within 5 % of what was paid and sad below that. The verdict next to it
-is the statistical one.
+The face, the % and the verdict come from one judgement (since 1.8.2): the face is happy
+when the gateway receives at least what was paid (100 %), sad only when the rental is clearly
+short (more than `sigma` below the expected shares, or nothing) **and** below
+`audit.blacklist_pct` (95 %), and straight otherwise. Only the sad face offers "Abrir ticket",
+sends the automatic notice and puts the rig on the blacklist.
 
 How it measures (details in the docstring of `audit.py`):
 
@@ -271,8 +273,8 @@ So the dashboard does this:
   MRR's policy: it looks at an MRR rental only once it has **ended**, inside the 12-hour
   window, `audit.tickets.after_end_h` (8.5 h) after the end, because MRR reviews short
   rentals itself and its automatic refunds arrive at the end or 7.5–8.7 hours later. It
-  flags the rental when the final delivery is below `max_pct` (100 %) **beyond statistical
-  noise**: shares arrive as a Poisson process, so a rig that delivered exactly what was paid
+  flags the rental when it ends with the sad face: below `max_pct` (100 %) and
+  `audit.blacklist_pct` (95 %), **beyond statistical noise**: shares arrive as a Poisson process, so a rig that delivered exactly what was paid
   is measured within about 1/√(expected shares); the notice needs the shortfall to exceed
   `sigma` (3) of those deviations (a rig that delivered in full is wrongly flagged about
   once in 700 rentals) and at least `min_expected_shares`. It skips rentals MRR already

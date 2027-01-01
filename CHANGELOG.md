@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.8.2 (1 Jan 2027)
+
+- **One verdict per rental.** The face, the % shown, the verdict, the "Abrir ticket" button, the
+  automatic ticket notice and the blacklist now all come from the same judgement: happy at 100 %
+  or more of what was paid, sad only when the rental is clearly short (beyond the statistical
+  noise, or nothing arrived) and under 95 %, straight otherwise. Before, the happy face also
+  needed more than MRR reports, which the gateway never shows (it counts about 3 % under MRR's
+  own figure), so no rental over 100 % smiled; the verdict compared the shares with a plain mean
+  of the vardiff while the % came from the work, so a rental at 94.7 % could read "de sobra" next
+  to a sad face; and finished rentals at 96–99 % (beyond 3 sigmas) offered a ticket with a
+  straight face. The audit now weighs the vardiff by the shares, and the saved history is judged
+  again from each rental's own % and shares. A rental beyond the noise but at 95 % or more reads
+  "algo corto" in amber, with no ticket; a % right next to 95 or 100 keeps one decimal. Asked by
+  a user.
+- **⭐ and 👎 on finished rentals.** Each row of "Terminados" has a favourite and a blacklist
+  button for its rig, showing its state; the blacklist asks first. Asked by a user.
+- **The automatic rental notice starts with the money.** The Telegram/webhook notice of an
+  automatic rental now opens with what it cost (fee included) and the MRR balance left after
+  paying it: the balance read again right after renting, or the balance before minus the cost,
+  marked ≈, when MRR has not shown the payment yet. Asked by a user.
+- **Bigger folds.** "Cómo va a ir bajando tu hashrate comprado" is a large button with "Ver" /
+  "Ocultar", and the collapsible sections have a 30 px arrow. Asked by a user.
+- **New version, reload.** A panel tab left open across an update says so and offers a reload
+  (it only polls the API, so it kept showing the old page).
+
 ## 1.8.1 (31 Dec 2026)
 
 - **"Bought hashrate" and "hashmakers".** The panel now says what you get on MRR is bought
