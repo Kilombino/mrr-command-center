@@ -1149,8 +1149,25 @@ def manual_rent(rig_id, hours, max_cost=None, source="manual"):
     mrr_bot.save_state(st)
     if source != "auto":            # the automatic rentals send their own notice
         notice(c, "✅ MRR dashboard: " + summary, "rent")
-    mrr_overview(force=True)
-    return {"summary": summary, "rental": res, "worker": worker, "address": address}
+    fresh, ferr = mrr_overview(force=True)      # also reads the balance again (forced, after paying)
+    after, src = balance_after_rent(confirmed, cost, fresh, ferr)
+    return {"summary": summary, "rental": res, "worker": worker, "address": address,
+            "cost": cost, "currency": c["currency"], "balance_before": confirmed,
+            "balance_after": after, "balance_source": src}
+
+
+def balance_after_rent(before, cost, fresh, error=None):
+    """1.8.2: MRR's confirmed balance once a rental is paid, for the automatic notice.
+    (balance, "mrr") when the balance read again right after renting (the overview forces it) already
+    shows the payment; otherwise (balance before - cost, "estimate"): the read failed or MRR had
+    not taken the payment yet."""
+    try:
+        b = float(((fresh or {}).get("balance") or {}).get("confirmed"))
+    except (TypeError, ValueError):
+        b = None
+    if not error and b is not None and b <= before - cost * 0.5:
+        return b, "mrr"
+    return max(before - cost, 0.0), "estimate"
 
 
 def extend_rental(rental_id, hours, quote_only):

@@ -152,7 +152,7 @@ class Runner(unittest.TestCase):
         self.assertEqual(r["rented"], ["1", "2"])
         self.assertEqual([x[0] for x in self.rented], ["1", "2"])
         self.assertEqual(len(self.notices), 2)
-        self.assertIn("Alquiler automático: rig 1", self.notices[0])
+        self.assertIn('rig 1 "rig 1"', self.notices[0])
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.d, "autorent.json")).st_mode), 0o600)
         # max_cost passed to the rent = the planned cost (in the coin), fee included
         self.assertAlmostEqual(self.rented[0][2] * 1e8, r["plan"][0]["cost"], delta=1)
@@ -310,6 +310,59 @@ class Refusals(unittest.TestCase):
             with self.assertRaises(mrr_bot.MRRError) as e:
                 dashboard.manual_rent(7, 4, max_cost=1, source="auto")
             self.assertNotIsInstance(e.exception, dashboard.RentRefused)
+
+
+class NoticeCostFirst(unittest.TestCase):
+    """1.8.2: the automatic rental's notice starts with what it cost and the MRR balance left."""
+    PLAN = {"id": "7", "name": "test rig", "th": 10.0, "hours": 6, "price": 2000, "cost": 5150}
+
+    def test_cost_and_balance_first(self):
+        t = autorent.rent_notice(self.PLAN, {"cost": 0.0000515, "balance_after": 0.0123, "balance_source": "mrr"},
+                                 9001, "Spamsuits", "", 5150, 100000)
+        first = t.splitlines()[0]
+        self.assertEqual(first, "🤖 Alquiler automático: pagaste 5.150 Spamsuits (fee incluida)"
+                                " · te quedan 1.230.000 Spamsuits en MRR")
+        self.assertIn('rig 7 "test rig"', t.splitlines()[1])
+        self.assertNotIn("−", t)
+
+    def test_estimated_balance_is_marked(self):
+        t = autorent.rent_notice(self.PLAN, {"cost": 0.0000515, "balance_after": 0.001, "balance_source": "estimate"},
+                                 9001, "sats", "", 0, 1)
+        self.assertIn("te quedan ≈ 100.000 sats en MRR", t.splitlines()[0])
+
+    def test_without_rent_figures_uses_the_plan(self):
+        t = autorent.rent_notice(self.PLAN, {}, 9001, "sats", "", 0, 1)
+        self.assertTrue(t.startswith("🤖 Alquiler automático: pagaste 5.150 sats"))
+        self.assertNotIn("te quedan", t)
+
+    def test_balance_after_rent(self):
+        # the forced read after renting shows the payment: MRR's figure
+        self.assertEqual(dashboard.balance_after_rent(0.01, 0.002, {"balance": {"confirmed": 0.008}}), (0.008, "mrr"))
+        # MRR did not show it yet, or the read failed: before - cost, marked as an estimate
+        self.assertEqual(dashboard.balance_after_rent(0.01, 0.002, {"balance": {"confirmed": 0.01}}), (0.008, "estimate"))
+        self.assertEqual(dashboard.balance_after_rent(0.01, 0.002, None, "timeout"), (0.008, "estimate"))
+        self.assertEqual(dashboard.balance_after_rent(0.001, 0.002, None), (0.0, "estimate"))
+
+    def test_manual_rent_returns_cost_and_balance(self):
+        api = mock.MagicMock()
+        r7 = rig(7, 2400)
+        r7["hashrate"]["advertised"]["nice"] = "10 TH/s"
+        api.call.return_value = r7
+        api.balance.return_value = (1.0, 0)
+        api.rent.return_value = {"id": 424242, "price": {"paid": "0.0001"}, "end": "x"}
+        c = dict(api_key="k", api_secret="s", currency="BTC", fee_rate=0.03, max_hours=48, profile_id=1, rent_address="")
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(mrr_bot, "CONFIG_PATH", os.path.join(d, "config.json")), \
+                mock.patch.object(mrr_bot, "STATE_PATH", os.path.join(d, "state.json")), \
+                mock.patch.object(dashboard, "mrr_api", return_value=api), \
+                mock.patch.object(dashboard, "cfg", return_value=c), \
+                mock.patch.object(dashboard.audit_mod, "top_pool", return_value=None), \
+                mock.patch.object(dashboard, "mrr_overview", return_value=({"balance": {"confirmed": 0.5}}, None)):
+            api.state = {"actions": []}
+            with mock.patch.object(mrr_bot, "save_state"):
+                r = dashboard.manual_rent(7, 4, source="auto")
+        self.assertGreater(r["cost"], 0)
+        self.assertEqual((r["balance_before"], r["balance_after"], r["balance_source"]), (1.0, 0.5, "mrr"))
 
 
 class DashboardSide(unittest.TestCase):

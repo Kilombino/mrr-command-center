@@ -34,6 +34,8 @@ means a rig that delivered in full is wrongly flagged about once in 700 rentals.
 import math
 import time
 
+from audit import judge
+
 DEFAULTS = {
     # after the end
     "max_pct": 100.0,             # flag only below this % of what was paid (and beyond sigma)
@@ -63,6 +65,8 @@ def settings(cfg, audit=None):
         out.update({k: float(v[k]) for k in EDITABLE if v.get(k) is not None})
     if out["sigma"] is None:
         out["sigma"] = float((cfg.get("audit") or {}).get("sigma") or 3.0)
+    # 1.8.2: the sad face's threshold (audit.blacklist_pct): the notice goes only with the sad face
+    out["sad_pct"] = float((cfg.get("audit") or {}).get("blacklist_pct") or 95.0)
     return out
 
 
@@ -165,10 +169,11 @@ def final_eligible(h, s, now):
         return False, "no audit figures"
     if float(h["expected_shares"]) < s["min_expected_shares"]:
         return False, "too few shares to judge"
-    z = zscore(h.get("shares") or 0, h["expected_shares"])
-    if z is None or z <= s["sigma"]:
+    # 1.8.2: the same judgement as the face and the history's "Abrir ticket" button
+    j = judge(h, s["sigma"], min(s["max_pct"], s.get("sad_pct", 95.0)))
+    if j["z"] is None or j["z"] <= s["sigma"]:
         return False, "within statistical noise"
-    if h.get("pct") is None or float(h["pct"]) >= s["max_pct"]:
+    if j["mood"] != -1:
         return False, "not below the threshold"
     return True, ""
 

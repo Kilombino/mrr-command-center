@@ -291,6 +291,30 @@ def evaluate(s, rigs, ctx, graph=None, busy=(), black=(), spent=0.0, running=0, 
     return {"plan": plan, "skipped": skipped[:60], "slots": slots, "left": left, "candidates": len(cands)}
 
 
+def _n(v):
+    return f"{round(v):,}".replace(",", ".")
+
+
+def rent_notice(i, res, rid, unit, again, spent, budget):
+    """1.8.2: the automatic rental's notice (Telegram, webhooks). It starts with what it cost and
+    the MRR balance left after paying it; then the rig and the day's spending. `res` is what the
+    rent returned: "cost" (in the coin, fee included, from the rig's price read just before renting)
+    and "balance_after" (MRR's balance read again after renting, or before - cost when MRR did not
+    show the payment yet: "balance_source" "estimate", marked ≈)."""
+    res = res or {}
+    c = res.get("cost")
+    cost = _n(c * 1e8 if isinstance(c, (int, float)) else i["cost"])
+    text = f"🤖 Alquiler automático: pagaste {cost} {unit} (fee incluida)"
+    b = res.get("balance_after")
+    if isinstance(b, (int, float)):
+        left = ("≈ " if res.get("balance_source") == "estimate" else "") + _n(b * 1e8)
+        text += f" · te quedan {left} {unit} en MRR"
+    rig, name, th, hours, price = i["id"], i["name"][:60], f"{i['th']:.2f}", f"{i['hours']:g}", _n(i["price"])
+    spent, budget = _n(spent), _n(budget)
+    return text + "\n" + (f"rig {rig} \"{name}\" · {th} TH/s × {hours} h · {price} {unit}/TH/día · alquiler {rid}{again}."
+                          f" Hoy llevas ≈ {spent} de {budget} {unit}.")
+
+
 # ----------------------------------------------------------------------------- the runner
 class AutoRent:
     """State (autorent.json, mode 600) and one pass of the automatic rentals.
@@ -443,10 +467,7 @@ class AutoRent:
             summary["rented"].append(i["id"])
             again = (f" · re-alquilado al vuelo: su último alquiler dio el {i['proven']:.0f} %"
                      if i.get("proven") is not None else "")
-            self.notify(f"🤖 Alquiler automático: rig {i['id']} \"{i['name'][:60]}\" · {i['th']:.2f} TH/s × {i['hours']:g} h"
-                        f" · {round(i['price']):,} {unit}/TH/día · ≈ {round(i['cost']):,} {unit} (fee incluida)"
-                        f" · alquiler {rid}{again}. Hoy llevas ≈ {round(self.spent_24h()):,} de {round(s['daily_budget']):,} {unit}."
-                        .replace(",", "."))
+            self.notify(rent_notice(i, res, rid, unit, again, self.spent_24h(), s["daily_budget"]))
         with self.lock:
             self.state["last"] = summary
             self._save()

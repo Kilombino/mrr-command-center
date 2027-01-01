@@ -219,6 +219,17 @@ canvas.spark{width:150px;height:34px;display:block}
 .rw-d .scroll{max-width:100%}
 .rw-d>summary{color:var(--cyan2)}
 .rw-d>summary .muted{text-transform:none;letter-spacing:.3px}
+/* 1.8.2: the fold is a big, clearly tappable button with a label, not a tiny arrow */
+.rw-d>summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px 6px 6px;border:1px solid rgba(25,215,255,.45);border-radius:8px;
+  background:rgba(25,215,255,.07);font:600 13px var(--ui);letter-spacing:.4px;text-transform:none;-webkit-tap-highlight-color:transparent}
+.rw-d>summary::-webkit-details-marker{display:none}
+.rw-d>summary::before{content:"▸";display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border:1px solid var(--cyan);border-radius:6px;
+  font:700 18px var(--mono);color:var(--cyan);transition:transform .18s}
+.rw-d[open]>summary::before{content:"▸";transform:rotate(90deg)}
+.rw-d>summary:hover{background:rgba(25,215,255,.14)}
+.rw-d>summary .rw-lbl{flex:1;min-width:0}
+.rw-d>summary .rw-act{flex:none;font:700 12px var(--ui);letter-spacing:1px;text-transform:uppercase;color:var(--cyan)}
+.rw-d>summary .rw-act .c{display:none}.rw-d[open]>summary .rw-act .o{display:none}.rw-d[open]>summary .rw-act .c{display:inline}
 .rw-wrap{position:relative;margin-top:10px}
 #rw-chart{display:block;width:100%;height:200px;touch-action:pan-y}
 .rw-tip{position:absolute;z-index:3;pointer-events:none;max-width:280px;padding:7px 10px;background:var(--panel2);border:1px solid var(--line2);border-left:3px solid var(--cyan);
@@ -242,7 +253,14 @@ canvas.spark{width:150px;height:34px;display:block}
 .runway .rw-t b{font:700 13px var(--mono);color:var(--cyan2)}
 .runway .rw-t b.muted{color:var(--muted)}
 .vmid{display:flex;gap:12px;align-items:center}.vmid .vbars{flex:1}
+.newver{position:relative;z-index:50;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;padding:10px 16px;background:#3a2a05;border-bottom:1px solid var(--warn);color:var(--warn);font:600 14px var(--ui)}
 .star{background:none;border:0;clip-path:none;padding:0 4px;font-size:18px;color:#4f5c7c;cursor:pointer;line-height:1}
+/* 1.8.2: ⭐ / 👎 on each finished rental */
+.hfb{display:inline-flex;gap:4px;margin-left:6px;vertical-align:middle;white-space:nowrap}
+.hfb button{min-width:34px;min-height:34px;padding:0 6px;border:1px solid var(--line2);border-radius:6px;background:transparent;clip-path:none;cursor:pointer;font-size:16px;line-height:1;color:#4f5c7c}
+.hfb button.star.on{color:var(--warn);border-color:rgba(255,210,63,.6);background:rgba(255,210,63,.08)}
+.hfb button.thumb .e{display:inline-block;opacity:.5;filter:grayscale(1)}.hfb button.thumb.on .e{opacity:1;filter:none}
+.hfb button.thumb.on{border-color:rgba(255,59,92,.6);background:rgba(255,59,92,.10)}
 .vface{display:flex;flex-direction:column;align-items:center;gap:2px}.vface .star{font-size:26px}
 .star.on{color:#ffd23f;text-shadow:0 0 10px rgba(255,210,63,.7)}.star:hover{box-shadow:none;color:#ffd23f}
 #t-market tr.fav{background:rgba(255,210,63,.05)}
@@ -339,7 +357,7 @@ body.nobot .bot-ui{display:none!important}
 .verd{display:inline-block;padding:3px 10px;font:700 11px var(--ui);letter-spacing:1.5px;text-transform:uppercase;border:1px solid}
 .verd.ok,.verd.over{color:var(--ok);border-color:rgba(60,245,154,.6);background:rgba(60,245,154,.07)}
 .verd.short,.verd.nothing{color:var(--bad);border-color:rgba(255,59,92,.7);background:rgba(255,59,92,.08)}
-.verd.starting,.verd.waiting,.verd.shared,.verd.none{color:var(--warn);border-color:rgba(255,210,63,.5);background:rgba(255,210,63,.06)}
+.verd.starting,.verd.waiting,.verd.shared,.verd.none,.verd.slight{color:var(--warn);border-color:rgba(255,210,63,.5);background:rgba(255,210,63,.06)}
 .big3{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 .big3 .n{font:700 26px var(--display);letter-spacing:1px}
 @media(max-width:700px){.vrow{grid-template-columns:1fr}}
@@ -364,7 +382,9 @@ body.nobot .bot-ui{display:none!important}
 .pa-wh.off input.wh-label,.pa-wh.off input.wh-url{opacity:.55}
 /* ---------- collapsible sections (open/closed remembered per browser) ---------- */
 .coll>.ctog{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
-.coll>.ctog .chev{display:inline-block;width:12px;color:var(--cyan);font:700 12px var(--mono);transition:transform .18s}
+.coll>.ctog .chev{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;margin-right:6px;vertical-align:middle;border:1px solid rgba(25,215,255,.55);
+  border-radius:6px;background:rgba(25,215,255,.07);color:var(--cyan);font:700 17px var(--mono);letter-spacing:0;text-transform:none;transition:transform .18s}
+.coll>.ctog{min-height:34px}
 .coll.open>.ctog .chev{transform:rotate(90deg)}
 .coll:not(.open)>.cbody{display:none}
 .card.coll:not(.open)>h2{margin-bottom:0}
@@ -826,8 +846,17 @@ function confirmDlg(html, o){ o=o||{}; return new Promise(res=>{ const d=$('#dlg
   const done=v=>{ d.close(); d.className=''; $('#dlg-yes').onclick=null; $('#dlg-no').onclick=null; d.oncancel=null; res(v); };
   d.oncancel=ev=>{ ev.preventDefault(); done(false); };
   $('#dlg-yes').onclick=()=>done(true); $('#dlg-no').onclick=()=>done(false); }); }
+// 1.8.2: a tab left open across an update kept showing the old page (it only polls the API):
+// when the server's version changes under it, say so and offer a reload
+let SRV_VER=null;
+function srvVersion(r){ const v=(r.headers.get('server')||'').match(/mrr-dashboard\/[\w.\-]+/); if(!v) return;
+  if(SRV_VER===null){ SRV_VER=v[0]; return; }
+  if(v[0]!==SRV_VER && !$('#newver')){ const b=document.createElement('div'); b.id='newver'; b.className='newver';
+    b.innerHTML=`${T('Hay una versión nueva del panel ({v}).', {v:esc(v[0].split('/')[1])})} <button class="small primary" id="newver-go">${T('Recargar')}</button>`;
+    document.body.prepend(b); $('#newver-go').onclick=()=>location.reload(); } }
 async function api(path, body){
   const r = await fetch(path, body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {});
+  try{ srvVersion(r); }catch(e){}
   const j = await r.json().catch(()=>({error:T('respuesta no JSON')}));
   if(!r.ok || j.error) throw new Error(tsrv(j.error) || ('HTTP '+r.status));
   return j;
@@ -1572,22 +1601,39 @@ function auditOf(id){ return audit && audit.rentals && audit.rentals.find(x=>Str
 function auditLine(id){
   const x=auditOf(id); if(!x) return '';
   const a=x.analysis; if(!a) return '<div class="muted" style="margin-top:8px">'+T('auditoría: aún sin worker conocido')+'</div>';
-  return `<div class="row" style="margin-top:8px"><span>${T('llega al gateway')} <b style="color:var(--accent2)">${a.delivered_th.toFixed(2)} TH/s</b>${a.pct!=null?' ('+a.pct.toFixed(0)+'%)':''}</span>
-    <span class="verd ${a.verdict}" title="${esc(VHELP[a.verdict]||'')}">${VTXT[a.verdict]||a.verdict}</span><span class="muted mono" style="font-size:11.5px">worker ${esc(a.worker)} · ${T('{n} shares de {m} esperadas', {n:a.shares, m:Math.round(a.expected_shares)})}</span></div>`;
+  return `<div class="row" style="margin-top:8px"><span>${T('llega al gateway')} <b style="color:var(--accent2)">${a.delivered_th.toFixed(2)} TH/s</b>${a.pct!=null?' ('+fmtPct(a.pct)+'%)':''}</span>
+    <span class="verd ${vCls(a.verdict,a.mood)}" title="${esc(vHelp(a.verdict,a.mood))}">${vWord(a.verdict,a.mood)}</span><span class="muted mono" style="font-size:11.5px">worker ${esc(a.worker)} · ${T('{n} shares de {m} esperadas', {n:a.shares, m:Math.round(a.expected_shares)})}</span></div>`;
 }
-// Happy when the gateway gets more than both what was paid and what MRR reports, straight when
-// it is close to what was paid (within 5 %), sad when it gets less.
+// 1.8.2: the face comes from the server's one judgement (audit.mood_of), the same that gives the
+// % shown, the verdict and the ticket offer: happy at 100 % or more of what was paid, sad only
+// when clearly short (beyond sigma) AND under 95 %, straight otherwise. Before, happy also needed
+// more than MRR reports, which the gateway never shows (it counts ~3 % under MRR's figure), so a
+// rental at 101 % never smiled, and a mean-vardiff verdict could say "over" with a sad face.
 // Remaining time, short: "34 h" under two days, "5,6 d" from then on.
 function fmtLeft(h){ if(h<1) return Math.max(0,Math.round(h*60))+' min'; return h<48 ? Math.round(h)+' h' : (h/24).toFixed(1).replace('.',',')+' d'; }
+// <mood>
+function moodOf(pct, verdict, sadPct){
+  if(pct==null || !['ok','over','short','nothing'].includes(verdict)) return null;
+  if(['short','nothing'].includes(verdict) && pct<(sadPct||95)) return -1;
+  if(['ok','over'].includes(verdict) && pct>=100) return 1;
+  return 0;
+}
+// </mood>
+// 1.8.2: a % next to a threshold keeps a decimal, so 94.7 % (sad) never reads "95 %" and 99.6 % never "100 %"
+function fmtPct(p){ return (p>=94.5&&p<95)||(p>=99.5&&p<100) ? p.toFixed(1).replace('.',',') : String(Math.round(p)); }
+// the verdict word with the face: "short" beyond noise but at 95 % or more is only "slightly short" (no ticket)
+function vCls(v, mood){ return (v==='short'&&mood===0) ? 'slight' : v; }
+function vWord(v, mood){ return (v==='short'&&mood===0) ? T('algo corto') : (VTXT[v]||esc(v)); }
+function vHelp(v, mood){ return (v==='short'&&mood===0) ? T('Llega algo menos de lo pagado, más allá del ruido estadístico, pero por encima del 95 %: sin carita triste ni ticket') : (VHELP[v]||''); }
 function face(x, ref){
-  ref = ref || 'MRR';
   const a=x.analysis; if(!a||a.delivered_th==null||!x.advertised_th) return '<svg class="face"></svg>';
-  const d=a.delivered_th, paid=x.advertised_th, m=x.mrr_average_th||0;
-  const mood = (d>paid && d>=m) ? 1 : d>=paid*0.95 ? 0 : -1;
+  const d=a.delivered_th, paid=x.advertised_th;
+  const m0 = a.mood!==undefined ? a.mood : moodOf(a.pct!=null?a.pct:d/paid*100, a.verdict);
+  const mood = m0==null ? 0 : m0;
   const col = mood>0?'#3cf59a':mood===0?'#ffd23f':'#ff3b5c';
   const mouth = mood>0?'M14 29 Q23 38 32 29':mood===0?'M15 31 L31 31':'M14 34 Q23 25 32 34';
-  const tip = mood>0?T('Llega más de lo pagado y de lo que dice {ref}', {ref}):mood===0?T('Llega más o menos lo pagado'):T('Llega menos de lo pagado');
-  return `<svg class="face" viewBox="0 0 46 46"><title>${tip} (${Math.round(d/paid*100)}%)</title><circle cx="23" cy="23" r="20" fill="none" stroke="${col}" stroke-width="2.6" style="filter:drop-shadow(0 0 6px ${col})"/>
+  const tip = mood>0?T('Llega lo pagado o más'):mood===0?T('Llega más o menos lo pagado'):T('Llega menos de lo pagado');
+  return `<svg class="face" viewBox="0 0 46 46"><title>${tip} (${fmtPct(a.pct!=null?a.pct:d/paid*100)}%)</title><circle cx="23" cy="23" r="20" fill="none" stroke="${col}" stroke-width="2.6" style="filter:drop-shadow(0 0 6px ${col})"/>
     <circle cx="16" cy="18" r="2.6" fill="${col}"/><circle cx="30" cy="18" r="2.6" fill="${col}"/><path d="${mouth}" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round"/></svg>`;
 }
 // "alquilado a X u/TH/día · renovar a Y": Y green when it costs the same or less, amber when more.
@@ -1643,7 +1689,7 @@ function runway(rs, measured){
       <td class="num">${x.after_th>0?'<b>'+x.after_th.toFixed(1)+'</b>':'<b class="muted" title="'+esc(T('se acaba el hashrate comprado'))+'">0</b>'}</td></tr>`).join('');
   return `<div class="runway">${T('Te queda hashrate comprado para {time}', {time:'<b>'+fmtLeft(last.left_h)+'</b>'})} <span class="muted">(${T('hasta {when}, cuando acaba {rig}', {when:at(last.left_h), rig:esc(last.rig||'')})})</span>
     <div class="muted" style="margin-top:4px">${T('El próximo en terminar: {rig} en {time}', {rig:'<b style="font-size:14px">'+esc(next.rig||'')+'</b>', time:fmtLeft(next.left_h)})} (${T('aporta {th} TH/s', {th:next.th.toFixed(1)})})</div>
-    <details class="rw-d" id="rw-d"${rwOpen()?' open':''}><summary>${T('Cómo va a ir bajando tu hashrate comprado')} <span class="muted">(${steps.length===1?T('{n} alquiler', {n:1}):T('{n} alquileres', {n:steps.length})})</span></summary>
+    <details class="rw-d" id="rw-d"${rwOpen()?' open':''}><summary><span class="rw-lbl">${T('Cómo va a ir bajando tu hashrate comprado')} <span class="muted">(${steps.length===1?T('{n} alquiler', {n:1}):T('{n} alquileres', {n:steps.length})})</span></span><span class="rw-act"><span class="o">${T('Ver')}</span><span class="c">${T('Ocultar')}</span></span></summary>
       <div class="rw-leg"><span><i></i>${T('comprado (lo pagado), si no alquilas más máquinas ni extiendes nada')}</span>${RW.measured!=null?'<span><i class="m"></i>'+T('llega ahora al gateway: {th} TH/s', {th:RW.measured.toFixed(1)})+'</span>':''}</div>
       <div class="rw-wrap"><canvas id="rw-chart" height="200"></canvas><div class="rw-tip" id="rw-tip" hidden></div></div>
       <table class="rw-t"><thead><tr><th>${T('Máquina y cuándo acaba')}</th><th class="num">${T('Te queda')}<small>TH/s</small></th></tr></thead><tbody>
@@ -1738,7 +1784,7 @@ function renderAudit(){
     const isFav=x.rig_id!=null && favSet().has(String(x.rig_id));
     const star=x.rig_id!=null?`<button class="star ${isFav?'on':''}" data-vfav="${esc(x.rig_id)}" data-name="${esc(x.rig_name||'')}" title="${isFav?T('Quitar de favoritos'):T('Marcar como favorito')}">${isFav?'★':'☆'}</button>`:'';
     return `<div class="vrow"><div><a class="rn" href="https://www.miningrigrentals.com/rental/${esc(x.id)}" target="_blank" rel="noopener" title="${T('Abrir el alquiler en MRR')}"><b>${esc(x.rig_name||'')}</b> ↗</a><div class="muted mono" style="font-size:11.5px">#${esc(x.id)}${x.pool?' · → '+esc(x.pool):''}${multiGw()&&x.gw?' · '+esc(gwName(x.gw)):''}${a.worker?' · '+esc(a.worker):''}${a.worker?(a.connected?' · <span class="ok">● '+T('minando')+'</span>':' · <span class="bad">● '+T('desconectado')+'</span>'):''}</div>
-      <div class="vexp"><span>${T('esperado')} <b>${x.advertised_th.toFixed(2)} TH/s</b></span><span>${T('recibido')} <b class="got">${got!=null?got.toFixed(2)+' TH/s':'–'}</b>${pct!=null?' <span class="muted">('+pct.toFixed(0)+'%)</span>':''}</span></div>
+      <div class="vexp"><span>${T('esperado')} <b>${x.advertised_th.toFixed(2)} TH/s</b></span><span>${T('recibido')} <b class="got">${got!=null?got.toFixed(2)+' TH/s':'–'}</b>${pct!=null?' <span class="muted">('+fmtPct(pct)+'%)</span>':''}</span></div>
       ${mrrPrice(x)}${estLine(x)}
       ${x.address?'<div class="addr" title="'+T('address a la que mina este alquiler')+'">→ '+esc(x.address)+'</div>':''}
       ${a.partial?'<div class="muted" style="font-size:11.5px">'+T('medido desde {when}', {when:new Date(a.observed_from*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})+'</div>':''}
@@ -1747,7 +1793,7 @@ function renderAudit(){
          return `<div class="row rw" style="margin-top:6px;flex-wrap:nowrap" title="${esc(why)}"><input type="number" step="1" min="1" ${room>0?'max="'+room+'"':''} value="${room>0?Math.min(24,room):24}" style="width:70px" id="vext-${esc(x.id)}" ${why?'disabled':''}><span class="muted">h</span>
         <button class="small primary" data-vext="${esc(x.id)}" ${why?'disabled':''}>${T('Extender')}</button>${why?'<span class="muted" style="font-size:11.5px">'+esc(why)+'</span>':room!=null?'<span class="muted" style="font-size:11.5px">'+T('hasta {n} h más', {n:room})+'</span>':''}</div>`; })()}</div>
       <div class="vmid"><div class="left ${(x.left_h||0)<6?'soon':''}" title="${T('Tiempo que le queda a este alquiler')}"><b>${fmtLeft(x.left_h||0)}</b><span>${T('quedan')}</span></div><div class="vface">${face(x)}${star}</div><div class="vbars">${b2('c',T('pagado'),x.advertised_th)}${b2('m',T('MRR dice'),x.mrr_average_th)}${b2('d','gateway',a.delivered_th, a.rel_err_pct?' <span class="muted">±'+a.rel_err_pct.toFixed(0)+'%</span>':'')}</div></div>
-      <div><span class="verd ${a.verdict}" title="${esc(VHELP[a.verdict]||'')}">${VTXT[a.verdict]||a.verdict}</span>${a.z!=null&&Math.abs(a.z)>audit.sigma?'<div class="muted mono" style="font-size:11px;margin-top:4px">'+Math.abs(a.z).toFixed(1)+' sigmas</div>':''}
+      <div><span class="verd ${vCls(a.verdict,a.mood)}" title="${esc(vHelp(a.verdict,a.mood))}">${vWord(a.verdict,a.mood)}</span>${a.z!=null&&Math.abs(a.z)>audit.sigma?'<div class="muted mono" style="font-size:11px;margin-top:4px">'+Math.abs(a.z).toFixed(1)+' sigmas</div>':''}
         ${a.shares!=null?'<div class="muted mono" style="font-size:11px;margin-top:4px">'+a.shares.toLocaleString()+' / '+Math.round(a.expected_shares).toLocaleString()+' shares</div>':''}
         ${ticketInfo(x)}</div></div>`;}).join('')
     : '<div class="muted">'+T('sin rentas activas')+'</div>';
@@ -1873,10 +1919,12 @@ async function loadHistory(){
   $('#favs').querySelectorAll('button[data-unblack]').forEach(b=>b.onclick=async()=>{
     try{ await api('/api/blacklist',{rig:b.dataset.unblack,on:false}); await loadHistory(); loadMarket(); }catch(e){ toast(e.message,true); } });
   const fmtD=s=>new Date(s*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  const favIds=new Set((hist.favorites||[]).map(f=>String(f.rig_id))), blIds=new Set(BL.map(b=>String(b.rig_id)));
   $('#t-hist tbody').innerHTML = H.length ? H.map(h=>{ const isP=h.source==='pyblock'||h.source==='p2hash', isH=h.source==='p2hash';
     const ts=(state&&state.autoticket&&state.autoticket.settings)||{}, sg=ts.sigma||3;
-    const z=(h.expected_shares>0)?(h.expected_shares-(h.shares||0))/Math.sqrt(h.expected_shares):null;
-    const sad=h.delivered_th!=null && h.pct!=null && h.pct<(ts.max_pct||100) && z!=null && z>sg;   // the same test as the automatic notice
+    const z=h.z!=null?h.z:(h.expected_shares>0)?(h.expected_shares-(h.shares||0))/Math.sqrt(h.expected_shares):null;
+    // 1.8.2: the ticket goes with the sad face (the server's one judgement), as the automatic notice
+    const sad=h.mood===-1 && z!=null && z>sg && h.pct!=null && h.pct<(ts.max_pct||100);
     const tk=((state&&state.autoticket&&state.autoticket.log)||[]).find(y=>String(y.rental_id)===String(h.rental_id));
     const mk=(hist.ticket_marks||{})[String(h.rental_id)], auto=tk&&tk.verdict!=='refunded';
     const paidN=Number(h.paid)||0, refPct=h.refund_amount>0&&paidN>0?h.refund_amount/paidN*100:null;
@@ -1886,7 +1934,7 @@ async function loadHistory(){
       : '<span class="muted">–</span>';
     const fmtMk=x=>x?new Date(x.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
     // 1.6.7: the automatic notice is shown next to a manual mark too, and when there was none, why
-    const SKIP={'no audit figures':T('sin datos del gateway (sin worker)'),'too few shares to judge':T('muy pocas shares para juzgar'),'within statistical noise':T('dentro del margen estadístico'),'not below the threshold':T('llegó lo pagado'),'not an MRR rental':''};
+    const SKIP={'no audit figures':T('sin datos del gateway (sin worker)'),'too few shares to judge':T('muy pocas shares para juzgar'),'within statistical noise':T('dentro del margen estadístico'),'not below the threshold':(h.pct!=null&&h.pct>=100?T('llegó lo pagado'):T('no bajó del {pct} %', {pct:Math.min(ts.max_pct||100, ts.sad_pct||95)})),'not an MRR rental':''};
     const autoTag = auto ? `<span class="tkauto" title="${T('Ticket automático: aviso con las pruebas el {when}', {when:fmtMk(tk)})}${tk.message_sent?' · '+T('pruebas enviadas al hashmaker por el chat del alquiler'):(tk.error?' · '+T('mensaje al hashmaker NO enviado: {err}', {err:esc(tsrv(tk.error))}):' · '+T('mensaje al hashmaker apagado'))}">🎫 ${T('aviso auto')} ✓${tk.message_sent?' · '+T('hashmaker')+' ✓':''}</span>` : '';
     const skip = !auto && !(tk&&tk.verdict==='refunded') && h.notice_skip!=null ? (h.notice_skip ? SKIP[h.notice_skip]||tsrv(h.notice_skip) : (hist.notice_on?T('aviso pendiente (a las 8,5 h del final)'):T('aviso automático apagado'))) : '';
     const skipTag = skip ? `<div class="muted" style="font-size:11px" title="${T('Por qué no salió el aviso automático de ticket')}">${T('sin aviso: {why}', {why:esc(skip)})}</div>` : '';
@@ -1896,18 +1944,19 @@ async function loadHistory(){
       : `<button class="tkmark ro-hide" data-tkmark="${esc(h.rental_id)}" data-on="1" title="${T('Marca que abriste ticket para este alquiler (por ejemplo en la web de MRR)')}">☐ ${T('ticket abierto')}</button>${skipTag}`;
     const left=h.end_unix ? (h.end_unix+12*3600-Date.now()/1000)/3600 : -1;
     return `<tr>
-    <td>${face({advertised_th:h.advertised_th,mrr_average_th:h.mrr_average_th,analysis:h.delivered_th!=null?{delivered_th:h.delivered_th}:null}, isH?T('el hashmaker'):isP?'PyBLØCK':'MRR').replace('class="face"','class="face" style="width:30px;height:30px"')}</td>
+    <td>${face({advertised_th:h.advertised_th,mrr_average_th:h.mrr_average_th,analysis:h.delivered_th!=null?{delivered_th:h.delivered_th,pct:h.pct,verdict:h.verdict,mood:h.mood}:null}, isH?T('el hashmaker'):isP?'PyBLØCK':'MRR').replace('class="face"','class="face" style="width:30px;height:30px"')}</td>
     <td>${isH?'<span class="tag p2h">P2Hash</span> <b>'+esc(String(h.rig_name||'').replace(/^P2Hash /,''))+'</b>':isP?'<span class="tag pyb">PyBLØCK</span> <b>'+esc(String(h.rig_name||'').replace(/^PyBLØCK /,''))+'</b>'
-         :`<a class="rn" href="https://www.miningrigrentals.com/rental/${esc(h.rental_id)}" target="_blank" rel="noopener">${esc(h.rig_name||h.rig_id)} ↗</a>`}</td>
+         :`<a class="rn" href="https://www.miningrigrentals.com/rental/${esc(h.rental_id)}" target="_blank" rel="noopener">${esc(h.rig_name||h.rig_id)} ↗</a>${histFavBlack(h, favIds, blIds)}`}</td>
     <td>${fmtD(h.end_unix)}</td><td>${fmtH((h.end_unix-h.start_unix)/3600)}</td>
     <td>${(h.advertised_th||0).toFixed(2)} TH/s</td><td>${h.mrr_average_th!=null?h.mrr_average_th.toFixed(2)+' TH/s':'–'}</td>
-    <td><b style="color:var(--accent2)">${h.delivered_th!=null?h.delivered_th.toFixed(2)+' TH/s':'–'}</b>${h.pct!=null?' <span class="muted">('+Math.round(h.pct)+'%)</span>':''}</td>
-    <td><span class="verd ${esc(h.verdict)}">${VTXT[h.verdict]||esc(h.verdict)}</span>${!isP&&sad&&left>0&&!mk&&!(h.refund_amount>0)?` <button class="small tkbtn" data-ticket="${esc(h.rental_id)}" title="${T('Llegó {z} σ por debajo de lo pagado. MRR revisa reembolsos hasta 12 h después de terminar: quedan {left}', {z:z!=null?z.toFixed(1):'?', left:fmtLeft(left)})}">${T('Abrir ticket')} · ${fmtLeft(left)}</button>`:''}</td>
+    <td><b style="color:var(--accent2)">${h.delivered_th!=null?h.delivered_th.toFixed(2)+' TH/s':'–'}</b>${h.pct!=null?' <span class="muted">('+fmtPct(h.pct)+'%)</span>':''}</td>
+    <td><span class="verd ${esc(vCls(h.verdict,h.mood))}" title="${esc(vHelp(h.verdict,h.mood))}">${vWord(h.verdict,h.mood)}</span>${!isP&&sad&&left>0&&!mk&&!(h.refund_amount>0)?` <button class="small tkbtn" data-ticket="${esc(h.rental_id)}" title="${T('Llegó {z} σ por debajo de lo pagado. MRR revisa reembolsos hasta 12 h después de terminar: quedan {left}', {z:z!=null?z.toFixed(1):'?', left:fmtLeft(left)})}">${T('Abrir ticket')} · ${fmtLeft(left)}</button>`:''}</td>
     <td class="mono">${isP?(Number(h.paid)||0).toLocaleString()+' '+esc(isH?xbtUnit():L().unit):esc(h.paid)+' '+esc(h.currency==='BTC'?C:(h.currency||''))}</td>
     <td>${refCell}</td><td>${tkCell}</td>
     <td><button class="delbtn" data-hdel="${esc(h.rental_id)}" data-name="${esc(h.rig_name||h.rental_id)}" title="${T('Borrar del historial ya (si no, se borra solo a los {d} días)', {d:hist.history_days||7})}">🗑</button></td></tr>`; }).join('')
     : `<tr><td colspan="12" class="muted">${T('Ningún alquiler ha terminado desde que se guarda el historial.')}</td></tr>`;
   $('#t-hist').querySelectorAll('button[data-ticket]').forEach(b=>b.onclick=()=>openTicket(b.dataset.ticket));
+  histFavBlackWire($('#t-hist'));
   $('#t-hist').querySelectorAll('button[data-tkmark]').forEach(b=>b.onclick=async()=>{ const on=b.dataset.on==='1';
     try{ await api('/api/tickets/mark',{rental_id:b.dataset.tkmark, on, how:'manual'}); toast(on?T('Marcado: ticket abierto'):T('Marca de ticket quitada')); loadHistory(); }catch(e){ toast(e.message,true); } });
   $('#t-hist').querySelectorAll('button[data-hdel]').forEach(b=>b.onclick=async()=>{
@@ -1922,7 +1971,21 @@ loadAudit(); setInterval(loadAudit, 60000); setInterval(loadHistory, 300000);
 // MRR has no API to open a ticket: the panel pre-fills the evidence, copies it and opens the
 // rental's page on MRR, where its own "ticket" button is. The automatic switch keeps the evidence,
 // can post it on the rental's message thread (the API allows that) and sends a Kilobot notice.
-function isSad(x){ const a=x.analysis; return !!(a && a.delivered_th!=null && x.advertised_th && a.delivered_th<x.advertised_th*0.95 && ['short','nothing'].includes(a.verdict)); }
+function isSad(x){ const a=x.analysis; if(!a || a.delivered_th==null || !x.advertised_th) return false;
+  return (a.mood!==undefined ? a.mood : moodOf(a.pct!=null?a.pct:a.delivered_th/x.advertised_th*100, a.verdict))===-1; }
+// 1.8.2: ⭐ / 👎 on a finished rental's rig (same endpoints as the market); 👎 asks first
+function histFavBlack(h, favIds, blIds){
+  if(h.rig_id==null || h.rig_id==='' || h.rig_id==='None') return '';
+  const id=String(h.rig_id), f=favIds.has(id), b=blIds.has(id);
+  return `<span class="hfb ro-hide"><button class="star ${f?'on':''}" data-hfav="${esc(id)}" data-name="${esc(h.rig_name||'')}" title="${f?T('Quitar de favoritos'):T('Marcar como favorito')}" aria-pressed="${f}">${f?'★':'☆'}</button><button class="thumb ${b?'on':''}" data-hblack="${esc(id)}" data-name="${esc(h.rig_name||'')}" title="${b?T('Quitar de la lista negra'):T('Poner en la lista negra')}" aria-pressed="${b}"><span class="e">👎</span></button></span>`;
+}
+function histFavBlackWire(root){
+  root.querySelectorAll('button[data-hfav]').forEach(b=>b.onclick=async()=>{ const on=!b.classList.contains('on');
+    try{ await api('/api/favorite',{rig:b.dataset.hfav,name:b.dataset.name,on}); toast(on?T('Añadido a favoritos: {name}', {name:b.dataset.name}):T('Quitado de favoritos: {name}', {name:b.dataset.name})); await loadHistory(); loadMarket(); }catch(e){ toast(e.message,true); } });
+  root.querySelectorAll('button[data-hblack]').forEach(b=>b.onclick=async()=>{ const on=!b.classList.contains('on');
+    if(on && !await confirmDlg(`<b>${T('Poner en la lista negra')}</b><p>${esc(b.dataset.name)} <span class="muted mono">#${esc(b.dataset.hblack)}</span></p><p class="muted">${T('El alquiler automático no lo alquilará, el mercado lo marca en rojo y los avisos de hashrate barato lo ignoran. Puedes quitarlo cuando quieras.')}</p>`)) return;
+    try{ await api('/api/blacklist',{rig:b.dataset.hblack,name:b.dataset.name,on}); toast(on?T('En la lista negra: {name}', {name:b.dataset.name}):T('Quitado de la lista negra: {name}', {name:b.dataset.name})); await loadHistory(); loadMarket(); }catch(e){ toast(e.message,true); } });
+}
 function ticketInfo(x){
   const t=((state&&state.autoticket&&state.autoticket.log)||[]).find(y=>String(y.rental_id)===String(x.id)+':early');
   const done=t?`<div class="muted" style="font-size:11px;margin-top:4px" title="${esc(tsrv(t.error||''))}">📨 ${t.message_sent?T('hashmaker avisado'):'<span class="bad">'+T('aviso al hashmaker falló')+'</span>'} ${new Date(t.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`:'';
@@ -1972,8 +2035,8 @@ function renderAutoTicket(t){
   if(!ec.contains(document.activeElement)) ec.innerHTML = t.warn_early ? `<span title="${T('El aviso a medio alquiler espera a que haya pasado esta parte del alquiler, y solo sale si va por debajo de este % de lo pagado. Cada alquiler puede tener el suyo (botón 📨 en el alquiler).')}">${T('pasado el')} <input id="at-prog" type="number" min="1" max="99" step="1" value="${Math.round((s.min_fraction||0.5)*100)}" style="width:62px"> ${T('% del alquiler · por debajo del')} <input id="at-max" type="number" min="1" max="100" step="1" value="${s.early_max_pct||95}" style="width:62px"> % <button class="small" id="at-early-save">${T('Guardar')}</button></span>` : '';
   const sv=$('#at-early-save'); if(sv) sv.onclick=async()=>{
     try{ await api('/api/tickets/settings',{early_progress_pct:$('#at-prog').value, early_max_pct:$('#at-max').value}); toast(T('Aviso a medio alquiler guardado')); sv.blur(); await refresh(); if(audit) renderAudit(); }catch(e){ toast(e.message,true); } };
-  $('#at-rules').textContent=T('al terminar, si llegó < {pct} % más allá del ruido ({sg} σ) y MRR no lo ha reembolsado · plazo {h} h · una vez por alquiler', {pct:s.max_pct||100, sg, h:s.window_h||12});
-  $('#at-rules').title=T('Cómo se decide: las shares llegan al azar (proceso de Poisson), así que un rig que entrega justo el 100 % se mide unas veces por encima y otras por debajo, más o menos 1/√(shares esperadas): con 10.000 shares esperadas, ±1 %. Por eso no basta con «menos del 100 %»: se avisa solo si faltan más de {sg} desviaciones (shares esperadas − recibidas > {sg}·√esperadas), algo que a un rig que cumplió le pasa ~1 de cada 700 veces, y además por debajo del {pct} %. Se mira tras terminar (MRR solo revisa entregas parciales cuando el alquiler acaba y da 12 h para reclamar), {after} h después del final: MRR revisa sola los alquileres cortos y reembolsa al acabar o hasta ~8 h después (pide esperar su revisión antes de abrir ticket). Se salta si MRR ya lo reembolsó (marca del alquiler o un Credit/Refund en tus movimientos). El botón «Abrir ticket» del historial está disponible desde el primer momento.', {sg, pct:s.max_pct||100, after:s.after_end_h!=null?s.after_end_h:8.5});
+  $('#at-rules').textContent=T('al terminar, si llegó < {pct} % más allá del ruido ({sg} σ) y MRR no lo ha reembolsado · plazo {h} h · una vez por alquiler', {pct:Math.min(s.max_pct||100, s.sad_pct||95), sg, h:s.window_h||12});
+  $('#at-rules').title=T('Cómo se decide: las shares llegan al azar (proceso de Poisson), así que un rig que entrega justo el 100 % se mide unas veces por encima y otras por debajo, más o menos 1/√(shares esperadas): con 10.000 shares esperadas, ±1 %. Por eso no basta con «menos del 100 %»: se avisa solo si faltan más de {sg} desviaciones (shares esperadas − recibidas > {sg}·√esperadas), algo que a un rig que cumplió le pasa ~1 de cada 700 veces, y además por debajo del {pct} %. Se mira tras terminar (MRR solo revisa entregas parciales cuando el alquiler acaba y da 12 h para reclamar), {after} h después del final: MRR revisa sola los alquileres cortos y reembolsa al acabar o hasta ~8 h después (pide esperar su revisión antes de abrir ticket). Se salta si MRR ya lo reembolsó (marca del alquiler o un Credit/Refund en tus movimientos). El botón «Abrir ticket» del historial está disponible desde el primer momento.', {sg, pct:Math.min(s.max_pct||100, s.sad_pct||95), after:s.after_end_h!=null?s.after_end_h:8.5});
   const lg=(t.log||[]).filter(x=>!String(x.rental_id).endsWith(':early')&&x.verdict!=='refunded');
   $('#at-log').innerHTML = lg.length ? T('Últimos avisos:')+' '+lg.slice(0,5).map(x=>`#${esc(x.rental_id)} ${new Date(x.at*1000).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})} (${(x.pct||0).toFixed(1)} %${x.message_sent?', '+T('pruebas al hashmaker'):x.error?', '+T('mensaje falló'):''})`).join(' · ') : '';
 }

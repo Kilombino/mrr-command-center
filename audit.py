@@ -121,6 +121,50 @@ def log(msg):
     print(f"[audit] {msg}", file=sys.stderr, flush=True)
 
 
+def verdict_of(shares, expected, sigma=3.0):
+    """ok / over / short / nothing / starting for `shares` received against `expected`."""
+    if expected is None or expected < 10:
+        return "starting"
+    if not shares:
+        return "nothing"
+    z = (expected - shares) / math.sqrt(expected)
+    return "short" if z > sigma else "over" if z < -sigma else "ok"
+
+
+def mood_of(pct, verdict, sad_pct=95.0):
+    """1.8.2: the face. 1 (happy) when at least what was paid reached the gateway, -1 (sad) when it
+    is clearly short (beyond sigma: "short"/"nothing") AND below `sad_pct` %, 0 otherwise; None
+    without figures to judge. The ticket is offered, and the rig blacklisted, only with the sad face."""
+    if pct is None or verdict not in ("ok", "over", "short", "nothing"):
+        return None
+    if verdict in ("short", "nothing") and pct < sad_pct:
+        return -1
+    if verdict in ("ok", "over") and pct >= 100:
+        return 1
+    return 0
+
+
+def judge(h, sigma=3.0, sad_pct=95.0):
+    """1.8.2: one verdict for a finished rental, from which its face, its % and the ticket offer come.
+
+    Rows saved before 1.8.2 judged the shares against the plain mean of the vardiff while the %
+    came from the work (shares x their vardiff): with a vardiff that moved, a rental at 94.7 %
+    could read "over". The expected shares are taken again from the % itself
+    (shares / expected = pct / 100), so the verdict and the % can no longer disagree.
+    Returns {"verdict", "expected_shares", "z", "mood"}."""
+    v = h.get("verdict")
+    exp = h.get("expected_shares")
+    shares = h.get("shares") or 0
+    pct = h.get("pct")
+    if v in ("shared", "none", "waiting") or h.get("delivered_th") is None or pct is None:
+        return {"verdict": v, "expected_shares": exp, "z": None, "mood": None}
+    if shares > 0 and pct > 0:
+        exp = shares * 100.0 / pct
+    z = (exp - shares) / math.sqrt(exp) if exp and exp > 0 else None
+    v = verdict_of(shares, exp, sigma)
+    return {"verdict": v, "expected_shares": exp, "z": z, "mood": mood_of(pct, v, sad_pct)}
+
+
 class Audit:
     KEEP_DAMAGED = 3        # damaged copies kept aside (audit.db.corrupt-<stamp>); older ones are deleted
     HEAL_EVERY = 60         # s: at most one runtime recovery per minute
@@ -344,7 +388,11 @@ class Audit:
             work += inc * (r["vdiff"] or 0.0)
             if r["vdiff"]:
                 vd.append(r["vdiff"])
-        return work, shares, len(prev), (sum(vd) / len(vd) if vd else None), last
+        # 1.8.2: the vardiff weighted by the shares (work / shares), so that shares / expected is
+        # exactly the delivered % (a plain mean of the samples' vardiff could call a rental at
+        # 94.7 % "over": 105 % of the shares it should have sent at the mean difficulty)
+        avg = work / shares if shares and work > 0 else (sum(vd) / len(vd) if vd else None)
+        return work, shares, len(prev), avg, last
 
     def first_seen(self, worker, since):
         names = list(worker) if isinstance(worker, (list, tuple, set)) else [worker]
@@ -395,26 +443,20 @@ class Audit:
             verdict = "shared"
         elif not last:
             verdict = "waiting"
-        elif expected < 10:
-            verdict = "starting"
-        elif shares == 0:
-            verdict = "nothing"
-        elif z > self.s["sigma"]:
-            verdict = "short"
-        elif z < -self.s["sigma"]:
-            verdict = "over"
         else:
-            verdict = "ok"
+            verdict = verdict_of(shares, expected, self.s["sigma"])
+        pct = delivered / promised * 100 if promised else None
         return {
             "worker": label if isinstance(label, str) or label is None else ",".join(label), "shared": shared,
             "observed_from": int(win_start), "partial": win_start > start + 2 * self.poll,
             "elapsed_h": elapsed / 3600, "delivered_th": delivered,
-            "pct": delivered / promised * 100 if promised else None,
+            "pct": pct,
             "shares": shares, "expected_shares": expected, "z": z,
             "rel_err_pct": 100 / math.sqrt(shares) if shares else None,
             "connections": conns, "last_seen": last,
             "connected": bool(last and now - last < self.s["offline_after_s"]),
             "verdict": verdict,
+            "mood": mood_of(pct, verdict, self.s["blacklist_pct"]),
         }
 
     def series(self, workers):
@@ -631,7 +673,7 @@ class Audit:
                 avg_pct = ((f["avg_pct"] or 0) * (n - 1) + a["pct"]) / n if f else a["pct"]
                 conn.execute("INSERT OR REPLACE INTO favorites VALUES (?,?,?,?,?,?)",
                              (d["rig_id"], d["rig_name"], n, avg_pct, a["pct"], now))
-            if a and self._sad({"delivered_th": a["delivered_th"], "pct": a["pct"], "verdict": a["verdict"]}):
+            if a and self._sad(a):
                 self._blacklist_put(conn, d["rig_id"], d["rig_name"], "sad", d["id"], a["pct"], d["end_unix"])
 
     # ------------------------------------------------------------------ blacklist
@@ -654,9 +696,11 @@ class Audit:
         return True
 
     def _sad(self, h):
-        """The sad face of a finished rental: less than blacklist_pct of what was paid reached the gateway."""
-        return (h.get("delivered_th") is not None and h.get("pct") is not None and h.get("verdict") != "shared"
-                and h["pct"] < self.s["blacklist_pct"])
+        """The sad face of a finished rental (1.8.2: the same judgement as the face, the % and the
+        ticket): clearly short (beyond sigma) and below blacklist_pct of what was paid."""
+        if h.get("delivered_th") is None:
+            return False
+        return judge(h, self.s["sigma"], self.s["blacklist_pct"])["mood"] == -1
 
     def repair_lost_workers(self, workers=None):
         """1.6.7: finished MRR rentals kept as "sin worker" because their worker was forgotten when
@@ -683,7 +727,7 @@ class Audit:
                 conn.execute("UPDATE history SET worker=?, delivered_th=?, pct=?, verdict=?, shares=?, expected_shares=?"
                              " WHERE rental_id=?", (w, a["delivered_th"], a["pct"], a["verdict"], a["shares"],
                                                     a["expected_shares"], h["rental_id"]))
-                if self._sad({"delivered_th": a["delivered_th"], "pct": a["pct"], "verdict": a["verdict"]}):
+                if self._sad(a):
                     self._blacklist_put(conn, h["rig_id"], h["rig_name"], "sad", h["rental_id"], a["pct"], h["end_unix"])
             done.append(h["rental_id"])
         return done
@@ -839,6 +883,8 @@ class Audit:
         with self.db() as conn:
             hist = [dict(r) for r in conn.execute("SELECT * FROM history ORDER BY finished DESC")]
             favs = [dict(r) for r in conn.execute("SELECT * FROM favorites ORDER BY avg_pct DESC")]
+        for h in hist:      # 1.8.2: verdict, face and ticket offer from the one judgement
+            h.update(judge(h, self.s["sigma"], self.s["blacklist_pct"]))
         return {"history": hist, "favorites": favs, "history_days": self.s["history_days"],
                 "favorite_pct": self.s["favorite_pct"], "ticket_marks": self.ticket_marks(),
                 "blacklist": self.blacklist(), "blacklist_pct": self.s["blacklist_pct"]}
